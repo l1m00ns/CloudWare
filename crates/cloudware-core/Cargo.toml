@@ -1,0 +1,19 @@
+[package]
+name = "cloudware-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Types et vérification offline des licences CloudWare (Ed25519)"
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+ed25519-dalek = { version = "2", features = ["serde"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rand = "0.8"

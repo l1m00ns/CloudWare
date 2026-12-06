@@ -1,0 +1,12 @@
+.git
+.gitignore
+target
+data
+.env
+*.log
+web/node_modules
+web/dist
+.DS_Store
+Thumbs.db
+.idea
+.vscode

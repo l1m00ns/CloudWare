@@ -1,0 +1,3076 @@
+openapi: 3.1.0
+info:
+  title: CloudWare API
+  version: 0.1.2
+  description: |
+    API REST, API publique et serveur MCP de CloudWare : commerce numérique,
+    licensing logiciel et automatisation auto-hébergée.
+
+    - Console : cookie `cw_session` + en-tête `X-CSRF-Token` sur les mutations.
+    - Intégrations : `Authorization: Bearer cw_<prefix>_<secret>`.
+    - SDK de licence : `X-App-Secret` puis Bearer de session licence.
+    - Commandes publiques : token capability dans le chemin.
+  license:
+    name: AGPL-3.0-only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+
+servers:
+  - url: http://localhost:8080
+    description: Instance locale
+  - url: https://cloud.example.com
+    description: Instance auto-hébergée
+
+tags:
+  - name: Setup
+  - name: Auth
+  - name: Stores
+  - name: Files
+  - name: Products
+  - name: Coupons
+  - name: Orders
+  - name: Licensing
+  - name: Client SDK
+  - name: Developers
+  - name: Analytics
+  - name: Theme
+  - name: Imports
+  - name: Public
+  - name: MCP
+
+paths:
+  /api/v1/setup/status:
+    get:
+      tags: [Setup]
+      operationId: setupStatus
+      summary: État d'initialisation de l'instance
+      responses:
+        "200":
+          description: Statut
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SetupStatus"
+
+  /api/v1/setup:
+    post:
+      tags: [Setup]
+      operationId: setupInstance
+      summary: Créer le propriétaire et la boutique par défaut
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password]
+              properties:
+                name: { type: string, minLength: 2 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                store_name: { type: string }
+      responses:
+        "200":
+          description: Session créée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionEnvelope"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Ouvrir une session propriétaire
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Session
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Révoquer la session courante
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Déconnecté
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: me
+      summary: Session, CSRF et boutiques
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Session active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/stores:
+    get:
+      tags: [Stores]
+      operationId: listStores
+      summary: Boutiques accessibles
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stores:
+                    type: array
+                    items: { $ref: "#/components/schemas/Store" }
+    post:
+      tags: [Stores]
+      operationId: createStore
+      summary: Créer une boutique
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                currency:
+                  type: string
+                  enum: [EUR, USD, GBP, CHF, CAD, AUD]
+                  default: EUR
+      responses:
+        "201":
+          description: Boutique créée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/stores/{store_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Stores]
+      operationId: getStore
+      summary: Détail d'une boutique
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Boutique
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+    patch:
+      tags: [Stores]
+      operationId: updateStore
+      summary: Mettre à jour une boutique
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string, maxLength: 2000 }
+                currency: { type: string }
+                support_email: { type: string, format: email }
+                logo_url: { type: string, format: uri }
+                brand_color: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+                status: { type: string, enum: [active, paused] }
+                manual_instructions: { type: string }
+                stripe_publishable_key: { type: string }
+                stripe_secret_key: { type: string }
+                stripe_webhook_secret: { type: string }
+      responses:
+        "200":
+          description: Boutique mise à jour
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Store" }
+
+  /api/v1/stores/{store_id}/customers:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Stores]
+      operationId: listCustomers
+      summary: Clients agrégés
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Clients
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customers:
+                    type: array
+                    items: { $ref: "#/components/schemas/Customer" }
+
+  /api/v1/stores/{store_id}/blacklist:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Stores]
+      operationId: listBlacklist
+      summary: Règles de blocage
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Règles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: "#/components/schemas/BlacklistEntry" }
+    post:
+      tags: [Stores]
+      operationId: addBlacklist
+      summary: Ajouter une règle
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlacklistEntry" }
+      responses:
+        "201":
+          description: Règle créée
+
+  /api/v1/stores/{store_id}/blacklist/{entry_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/EntryId"
+    delete:
+      tags: [Stores]
+      operationId: removeBlacklist
+      summary: Supprimer une règle
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimée
+
+  /api/v1/stores/{store_id}/audit:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Stores]
+      operationId: listAudit
+      summary: Journal d'audit
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Événements
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  logs:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditLog" }
+
+  /api/v1/stores/{store_id}/files:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Files]
+      operationId: listFiles
+      summary: Fichiers de la boutique
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Fichiers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  files:
+                    type: array
+                    items: { $ref: "#/components/schemas/ProductFile" }
+    post:
+      tags: [Files]
+      operationId: uploadFile
+      summary: Uploader un fichier (50 Mo max)
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Fichier créé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProductFile" }
+
+  /api/v1/stores/{store_id}/files/{file_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/FileId"
+    delete:
+      tags: [Files]
+      operationId: deleteFile
+      summary: Supprimer un fichier
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimé
+
+  /api/v1/stores/{store_id}/products:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: Catalogue
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Produits
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  products:
+                    type: array
+                    items: { $ref: "#/components/schemas/Product" }
+    post:
+      tags: [Products]
+      operationId: createProduct
+      summary: Créer un produit avec une ou plusieurs variantes
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, variants]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 120 }
+                description: { type: string, maxLength: 20000 }
+                status: { type: string, enum: [active, draft, archived], default: active }
+                variants:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: "#/components/schemas/VariantInput" }
+      responses:
+        "201":
+          description: Produit créé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "422":
+          $ref: "#/components/responses/Validation"
+
+  /api/v1/stores/{store_id}/products/{product_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/ProductId"
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: Détail d'un produit
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Produit
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Products]
+      operationId: updateProduct
+      summary: Modifier nom, description ou statut
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+                status: { type: string, enum: [active, draft, archived] }
+      responses:
+        "200":
+          description: Produit
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+    delete:
+      tags: [Products]
+      operationId: archiveProduct
+      summary: Archiver un produit
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Archivé
+
+  /api/v1/stores/{store_id}/products/{product_id}/variants:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/ProductId"
+    post:
+      tags: [Products]
+      operationId: createVariant
+      summary: Ajouter une variante
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VariantInput" }
+      responses:
+        "201":
+          description: Variante
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Variant" }
+
+  /api/v1/stores/{store_id}/products/{product_id}/variants/{variant_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/ProductId"
+      - $ref: "#/components/parameters/VariantId"
+    patch:
+      tags: [Products]
+      operationId: updateVariant
+      summary: Modifier une variante
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                price_cents: { type: integer, minimum: 0 }
+                sku: { type: string }
+                stock: { type: [integer, "null"], minimum: 0 }
+                max_downloads: { type: integer, minimum: 1 }
+                download_expiry_hours: { type: integer, minimum: 1 }
+                active: { type: boolean }
+                sort_order: { type: integer }
+      responses:
+        "200":
+          description: Variante
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Variant" }
+    delete:
+      tags: [Products]
+      operationId: deleteVariant
+      summary: Supprimer une variante
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimée
+
+  /api/v1/stores/{store_id}/variants/{variant_id}/inventory:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/VariantId"
+    get:
+      tags: [Products]
+      operationId: listInventory
+      summary: Clés en stock
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Inventaire
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/InventoryItem" }
+                  available: { type: integer }
+    post:
+      tags: [Products]
+      operationId: importInventory
+      summary: Importer des clés (5 000 max)
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keys:
+                  type: array
+                  maxItems: 5000
+                  items: { type: string }
+                keys_text: { type: string }
+      responses:
+        "200":
+          description: Import terminé
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inserted: { type: integer }
+                  duplicates: { type: integer }
+                  available: { type: integer }
+
+  /api/v1/stores/{store_id}/variants/{variant_id}/inventory/{item_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/VariantId"
+      - $ref: "#/components/parameters/ItemId"
+    delete:
+      tags: [Products]
+      operationId: deleteInventoryItem
+      summary: Supprimer une clé disponible
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimée
+
+  /api/v1/stores/{store_id}/coupons:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Coupons]
+      operationId: listCoupons
+      summary: Coupons
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  coupons:
+                    type: array
+                    items: { $ref: "#/components/schemas/Coupon" }
+    post:
+      tags: [Coupons]
+      operationId: createCoupon
+      summary: Créer un coupon
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CouponInput" }
+      responses:
+        "201":
+          description: Coupon
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Coupon" }
+
+  /api/v1/stores/{store_id}/coupons/{coupon_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CouponId"
+    patch:
+      tags: [Coupons]
+      operationId: updateCoupon
+      summary: Modifier un coupon
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active: { type: boolean }
+                max_uses: { type: [integer, "null"] }
+                expires_at: { type: [string, "null"], format: date-time }
+      responses:
+        "200":
+          description: Coupon
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Coupon" }
+    delete:
+      tags: [Coupons]
+      operationId: deleteCoupon
+      summary: Supprimer un coupon
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimé
+
+  /api/v1/stores/{store_id}/orders:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: Commandes
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/OrderStatus" }
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Commandes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items: { $ref: "#/components/schemas/Order" }
+                  total: { type: integer }
+
+  /api/v1/stores/{store_id}/orders/{order_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/OrderId"
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Détail d'une commande
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Commande
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderDetail" }
+
+  /api/v1/stores/{store_id}/orders/{order_id}/mark-paid:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      tags: [Orders]
+      operationId: markOrderPaid
+      summary: Confirmer le paiement et livrer
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Commande livrée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderDetail" }
+
+  /api/v1/stores/{store_id}/orders/{order_id}/refund:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      tags: [Orders]
+      operationId: refundOrder
+      summary: Remboursement logique et révocation
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Commande remboursée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderDetail" }
+
+  /api/v1/stores/{store_id}/orders/{order_id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      tags: [Orders]
+      operationId: cancelOrder
+      summary: Annuler et libérer les réservations
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Commande annulée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderDetail" }
+
+  /api/v1/stores/{store_id}/applications:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Licensing]
+      operationId: listApplications
+      summary: Applications licenciées
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Applications
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  applications:
+                    type: array
+                    items: { $ref: "#/components/schemas/Application" }
+    post:
+      tags: [Licensing]
+      operationId: createApplication
+      summary: Créer une application
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 100 }
+                version: { type: string, default: 1.0.0 }
+                hwid_lock: { type: boolean, default: true }
+                force_hwid: { type: boolean, default: true }
+                min_hwid_len: { type: integer, minimum: 1, maximum: 128 }
+                trial_enabled: { type: boolean }
+                trial_days: { type: integer, minimum: 1, maximum: 90 }
+                update_url: { type: string, format: uri }
+      responses:
+        "201":
+          description: Application et secret affiché une fois
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  application: { $ref: "#/components/schemas/Application" }
+                  secret: { type: string }
+
+  /api/v1/stores/{store_id}/applications/{app_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/AppId"
+    get:
+      tags: [Licensing]
+      operationId: getApplication
+      summary: Détail d'une application
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Application
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+    patch:
+      tags: [Licensing]
+      operationId: updateApplication
+      summary: Modifier une application
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                version: { type: string }
+                status: { type: string, enum: [active, paused] }
+                hwid_lock: { type: boolean }
+                force_hwid: { type: boolean }
+                min_hwid_len: { type: integer }
+                trial_enabled: { type: boolean }
+                trial_days: { type: integer }
+                update_url: { type: string }
+      responses:
+        "200":
+          description: Application
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Application" }
+
+  /api/v1/stores/{store_id}/applications/{app_id}/rotate-secret:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/AppId"
+    post:
+      tags: [Licensing]
+      operationId: rotateApplicationSecret
+      summary: Faire tourner le secret d'application
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Nouveau secret
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: { type: string }
+
+  /api/v1/stores/{store_id}/applications/{app_id}/versions:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/AppId"
+    get:
+      tags: [Licensing]
+      operationId: listVersions
+      summary: Versions OTA
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versions:
+                    type: array
+                    items: { $ref: "#/components/schemas/AppVersion" }
+    post:
+      tags: [Licensing]
+      operationId: createVersion
+      summary: Publier une version
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, download_url]
+              properties:
+                version: { type: string }
+                channel: { type: string, default: stable }
+                download_url: { type: string, format: uri }
+                notes: { type: string }
+                mandatory: { type: boolean }
+      responses:
+        "201":
+          description: Version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppVersion" }
+
+  /api/v1/stores/{store_id}/applications/{app_id}/versions/{version_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/AppId"
+      - name: version_id
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Licensing]
+      operationId: deleteVersion
+      summary: Supprimer une version
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimée
+
+  /api/v1/stores/{store_id}/applications/{app_id}/variables:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/AppId"
+    get:
+      tags: [Licensing]
+      operationId: listVariables
+      summary: Variables d'application
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Variables
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  variables:
+                    type: array
+                    items: { $ref: "#/components/schemas/AppVariable" }
+    post:
+      tags: [Licensing]
+      operationId: upsertVariable
+      summary: Créer ou mettre à jour une variable
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, value]
+              properties:
+                key: { type: string }
+                value: { type: string, maxLength: 20000 }
+                sensitive: { type: boolean }
+      responses:
+        "200":
+          description: Enregistrée
+
+  /api/v1/stores/{store_id}/applications/{app_id}/variables/{key}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/AppId"
+      - name: key
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Licensing]
+      operationId: deleteVariable
+      summary: Supprimer une variable
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimée
+
+  /api/v1/stores/{store_id}/licenses:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Licensing]
+      operationId: listLicenses
+      summary: Licences
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - name: app_id
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/LicenseStatus" }
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+      responses:
+        "200":
+          description: Licences
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  licenses:
+                    type: array
+                    items: { $ref: "#/components/schemas/License" }
+                  total: { type: integer }
+
+  /api/v1/stores/{store_id}/licenses/generate:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    post:
+      tags: [Licensing]
+      operationId: generateLicenses
+      summary: Générer un lot de licences
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app_id, license_type]
+              properties:
+                app_id: { type: string }
+                count: { type: integer, minimum: 1, maximum: 100, default: 1 }
+                license_type:
+                  type: string
+                  enum: [hours, days, weeks, months, lifetime]
+                duration: { type: integer, minimum: 1 }
+                max_devices: { type: integer, minimum: 1, maximum: 100 }
+                note: { type: string, maxLength: 500 }
+                customer_email: { type: string, format: email }
+                plan: { type: string }
+                features:
+                  type: array
+                  items: { type: string }
+      responses:
+        "201":
+          description: Clés générées
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items: { type: string }
+                  licenses:
+                    type: array
+                    items: { $ref: "#/components/schemas/License" }
+                  warning: { type: string }
+
+  /api/v1/stores/{store_id}/licenses/{license_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/LicenseId"
+    get:
+      tags: [Licensing]
+      operationId: getLicense
+      summary: Détail d'une licence
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Licence complète
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LicenseDetail" }
+
+  /api/v1/stores/{store_id}/licenses/{license_id}/status:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/LicenseId"
+    post:
+      tags: [Licensing]
+      operationId: setLicenseStatus
+      summary: Changer le statut d'une licence
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, paused, banned, revoked] }
+      responses:
+        "200":
+          description: Licence mise à jour
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/License" }
+
+  /api/v1/stores/{store_id}/licenses/{license_id}/extend:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/LicenseId"
+    post:
+      tags: [Licensing]
+      operationId: extendLicense
+      summary: Prolonger une licence
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hours]
+              properties:
+                hours: { type: integer, minimum: 1, maximum: 87600 }
+      responses:
+        "200":
+          description: Licence prolongée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/License" }
+
+  /api/v1/stores/{store_id}/licenses/{license_id}/reset-hwid:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/LicenseId"
+    post:
+      tags: [Licensing]
+      operationId: resetLicenseHwid
+      summary: Retirer les appareils et révoquer les sessions
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Reset effectué
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  devices_removed: { type: integer }
+
+  /api/v1/stores/{store_id}/sessions:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Licensing]
+      operationId: listLicenseSessions
+      summary: Sessions de licence actives
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Sessions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items: { $ref: "#/components/schemas/ClientSession" }
+
+  /api/v1/stores/{store_id}/sessions/{session_id}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/SessionId"
+    post:
+      tags: [Licensing]
+      operationId: revokeLicenseSession
+      summary: Révoquer une session client
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Révoquée
+
+  /api/v1/stores/{store_id}/api-keys:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Developers]
+      operationId: listApiKeys
+      summary: Clés API
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Clés
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  api_keys:
+                    type: array
+                    items: { $ref: "#/components/schemas/ApiKey" }
+                  available_scopes:
+                    type: array
+                    items: { type: string }
+    post:
+      tags: [Developers]
+      operationId: createApiKey
+      summary: Créer une clé API
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                scopes:
+                  type: array
+                  minItems: 1
+                  items: { $ref: "#/components/schemas/Scope" }
+                expires_in_days: { type: integer, minimum: 1 }
+      responses:
+        "201":
+          description: Clé et token affiché une fois
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  api_key: { $ref: "#/components/schemas/ApiKey" }
+                  token: { type: string }
+                  warning: { type: string }
+
+  /api/v1/stores/{store_id}/api-keys/{key_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/KeyId"
+    delete:
+      tags: [Developers]
+      operationId: revokeApiKey
+      summary: Révoquer une clé API
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Révoquée
+
+  /api/v1/stores/{store_id}/webhooks:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Developers]
+      operationId: listWebhooks
+      summary: Endpoints webhook et événements disponibles
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Endpoints
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhooks:
+                    type: array
+                    items: { $ref: "#/components/schemas/Webhook" }
+                  events:
+                    type: array
+                    items: { type: string }
+    post:
+      tags: [Developers]
+      operationId: createWebhook
+      summary: Créer un endpoint webhook
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, events]
+              properties:
+                url: { type: string, format: uri }
+                description: { type: string }
+                events:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                active: { type: boolean, default: true }
+      responses:
+        "201":
+          description: Webhook et secret affiché une fois
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  webhook: { $ref: "#/components/schemas/Webhook" }
+                  secret: { type: string }
+                  warning: { type: string }
+
+  /api/v1/stores/{store_id}/webhooks/{webhook_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/WebhookId"
+    patch:
+      tags: [Developers]
+      operationId: updateWebhook
+      summary: Modifier un webhook
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url: { type: string, format: uri }
+                description: { type: string }
+                events:
+                  type: array
+                  items: { type: string }
+                active: { type: boolean }
+      responses:
+        "200":
+          description: Webhook
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Webhook" }
+    delete:
+      tags: [Developers]
+      operationId: deleteWebhook
+      summary: Supprimer un webhook
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Supprimé
+
+  /api/v1/stores/{store_id}/webhooks/{webhook_id}/test:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/WebhookId"
+    post:
+      tags: [Developers]
+      operationId: testWebhook
+      summary: Envoyer un événement webhook.test
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Réponse HTTP de l'endpoint
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  status: { type: integer }
+
+  /api/v1/stores/{store_id}/webhooks/{webhook_id}/rotate-secret:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/WebhookId"
+    post:
+      tags: [Developers]
+      operationId: rotateWebhookSecret
+      summary: Faire tourner le secret webhook
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/CsrfHeader"
+      responses:
+        "200":
+          description: Nouveau secret
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secret: { type: string }
+
+  /api/v1/stores/{store_id}/webhooks/{webhook_id}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/WebhookId"
+    get:
+      tags: [Developers]
+      operationId: listWebhookDeliveries
+      summary: Journal de livraison
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Livraisons
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deliveries:
+                    type: array
+                    items: { $ref: "#/components/schemas/WebhookDelivery" }
+
+  /api/v1/stores/{store_id}/analytics:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Analytics]
+      operationId: getAnalytics
+      summary: Analytics agrégées
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 365, default: 30 }
+      responses:
+        "200":
+          description: Métriques
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analytics" }
+
+  /api/v1/client/apps/{app_id}/activate:
+    parameters:
+      - $ref: "#/components/parameters/AppId"
+    post:
+      tags: [Client SDK]
+      operationId: activateLicense
+      summary: Activer une licence sur un HWID
+      security:
+        - appSecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [license_key, hwid]
+              properties:
+                license_key: { type: string }
+                hwid: { type: string }
+                app_version: { type: string }
+      responses:
+        "200":
+          description: Activation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Activation" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/client/apps/{app_id}/heartbeat:
+    parameters:
+      - $ref: "#/components/parameters/AppId"
+    post:
+      tags: [Client SDK]
+      operationId: licenseHeartbeat
+      summary: Valider et prolonger une session
+      security:
+        - appSecret: []
+        - licenseSession: []
+      responses:
+        "200":
+          description: Nouveau certificat
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Heartbeat" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/client/apps/{app_id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/AppId"
+    post:
+      tags: [Client SDK]
+      operationId: deactivateLicense
+      summary: Révoquer la session courante
+      security:
+        - appSecret: []
+        - licenseSession: []
+      responses:
+        "200":
+          description: Session révoquée
+
+  /api/v1/client/apps/{app_id}/trial:
+    parameters:
+      - $ref: "#/components/parameters/AppId"
+    post:
+      tags: [Client SDK]
+      operationId: startTrial
+      summary: Démarrer un essai unique par HWID
+      security:
+        - appSecret: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hwid]
+              properties:
+                hwid: { type: string }
+                app_version: { type: string }
+      responses:
+        "200":
+          description: Essai activé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Activation" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /api/v1/client/apps/{app_id}/hwid-reset:
+    parameters:
+      - $ref: "#/components/parameters/AppId"
+    post:
+      tags: [Client SDK]
+      operationId: clientResetHwid
+      summary: Déplacer une licence vers un nouvel appareil
+      security:
+        - appSecret: []
+        - licenseSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_hwid]
+              properties:
+                new_hwid: { type: string }
+      responses:
+        "200":
+          description: Reset effectué
+
+  /api/v1/client/apps/{app_id}/variables:
+    parameters:
+      - $ref: "#/components/parameters/AppId"
+    get:
+      tags: [Client SDK]
+      operationId: clientVariables
+      summary: Variables d'application pour une session valide
+      security:
+        - appSecret: []
+        - licenseSession: []
+      responses:
+        "200":
+          description: Variables
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  variables:
+                    type: object
+                    additionalProperties: true
+
+  /api/v1/client/apps/{app_id}/updates:
+    parameters:
+      - $ref: "#/components/parameters/AppId"
+    get:
+      tags: [Client SDK]
+      operationId: clientUpdates
+      summary: Dernière version OTA
+      security:
+        - appSecret: []
+        - licenseSession: []
+      parameters:
+        - name: channel
+          in: query
+          schema: { type: string, default: stable }
+      responses:
+        "200":
+          description: Version disponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppVersion" }
+
+  /api/public/stores/{slug}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [Public]
+      operationId: getStorefront
+      summary: Storefront public
+      responses:
+        "200":
+          description: Boutique et produits publiés
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Storefront" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/stores/{slug}/events:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [Public]
+      operationId: trackStorefrontEvent
+      summary: Enregistrer une vue ou un début de checkout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [view, checkout_start] }
+                product_id: { type: string }
+      responses:
+        "200":
+          description: Enregistré
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/public/stores/{slug}/checkout:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [Public]
+      operationId: publicCheckout
+      summary: Créer une commande
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CheckoutRequest" }
+      responses:
+        "200":
+          description: Commande créée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicOrder" }
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Validation"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/public/orders/{token}:
+    parameters:
+      - $ref: "#/components/parameters/OrderToken"
+    get:
+      tags: [Public]
+      operationId: getPublicOrder
+      summary: Commande privée par token capability
+      responses:
+        "200":
+          description: Commande
+          headers:
+            Cache-Control:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicOrder" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/downloads/{token}:
+    parameters:
+      - $ref: "#/components/parameters/DownloadToken"
+    get:
+      tags: [Public]
+      operationId: downloadFile
+      summary: Télécharger un fichier livré
+      responses:
+        "200":
+          description: Fichier
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/public/signing-keys:
+    get:
+      tags: [Public]
+      operationId: getSigningKeys
+      summary: Clé publique Ed25519 de l'instance
+      responses:
+        "200":
+          description: Clé publique
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  keys:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kid: { type: string }
+                        algorithm: { type: string }
+                        public_key: { type: string }
+                        format: { type: string }
+                        usage: { type: string }
+
+  /api/public/payments/stripe/{store_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    post:
+      tags: [Public]
+      operationId: stripeWebhook
+      summary: Webhook Stripe signé
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Événement accepté ou ignoré
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/theme-presets:
+    get:
+      tags: [Theme]
+      operationId: listThemePresets
+      summary: Catalogue des huit presets de thème
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Presets avec palette et thème complet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  presets:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+
+  /api/v1/stores/{id}/theme:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Theme]
+      operationId: getStoreTheme
+      summary: Lire le thème, le CSS et les presets
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Thème courant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThemeEnvelope"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    put:
+      tags: [Theme]
+      operationId: updateStoreTheme
+      summary: Valider et publier un thème
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [theme]
+              properties:
+                theme:
+                  $ref: "#/components/schemas/StoreTheme"
+                custom_css:
+                  type: string
+                  maxLength: 20000
+      responses:
+        "200":
+          description: Thème publié
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThemeEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/stores/{id}/theme/reset:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    post:
+      tags: [Theme]
+      operationId: resetStoreTheme
+      summary: Réinitialiser depuis un preset
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                preset:
+                  type: string
+                  default: midnight
+      responses:
+        "200":
+          description: Thème réinitialisé
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThemeEnvelope"
+
+  /api/v1/stores/{id}/integrations:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Imports]
+      operationId: listStoreIntegrations
+      summary: Lister les intégrations sans révéler les clés
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Intégrations et providers disponibles
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /api/v1/stores/{id}/integrations/{provider}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - name: provider
+        in: path
+        required: true
+        schema: { type: string, enum: [sellauth, sellix] }
+    put:
+      tags: [Imports]
+      operationId: saveStoreIntegration
+      summary: Enregistrer une clé API chiffrée
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                api_key: { type: string, maxLength: 500 }
+                shop_id: { type: string }
+      responses:
+        "200":
+          description: Intégration enregistrée
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Imports]
+      operationId: deleteStoreIntegration
+      summary: Supprimer une intégration
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Intégration supprimée
+
+  /api/v1/stores/{id}/integrations/{provider}/test:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - name: provider
+        in: path
+        required: true
+        schema: { type: string, enum: [sellauth, sellix] }
+    post:
+      tags: [Imports]
+      operationId: testStoreIntegration
+      summary: Tester la connexion au provider
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                api_key: { type: string }
+                shop_id: { type: string }
+      responses:
+        "200":
+          description: Connexion valide et nombre de produits visibles
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/stores/{id}/imports/preview:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    post:
+      tags: [Imports]
+      operationId: previewStoreImport
+      summary: Normaliser un catalogue sans écrire
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRequest"
+      responses:
+        "200":
+          description: Produits normalisés, statistiques et job de prévisualisation
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/stores/{id}/imports:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Imports]
+      operationId: listStoreImports
+      summary: Historique des jobs d'import
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 40 }
+      responses:
+        "200":
+          description: Jobs récents
+    post:
+      tags: [Imports]
+      operationId: applyStoreImport
+      summary: Appliquer un import et créer des brouillons
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportRequest"
+      responses:
+        "201":
+          description: Import appliqué avec compteurs et rapport par produit
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/stores/{id}/imports/{job_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - name: job_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Imports]
+      operationId: getStoreImportJob
+      summary: Rapport détaillé d'un job
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Job et rapport
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /mcp:
+    get:
+      tags: [MCP]
+      operationId: mcpInfo
+      summary: Informations serveur MCP
+      security:
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Capacités JSON-RPC
+    post:
+      tags: [MCP]
+      operationId: mcpJsonRpc
+      summary: Requête JSON-RPC 2.0 (initialize, tools/list, tools/call)
+      security:
+        - bearerApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, const: "2.0" }
+                id: { type: [string, integer] }
+                method: { type: string }
+                params:
+                  type: object
+                  additionalProperties: true
+      responses:
+        "200":
+          description: Réponse JSON-RPC
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /healthz:
+    get:
+      tags: [Public]
+      operationId: health
+      summary: Readiness (SQLite included)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  service: { type: string }
+                  version: { type: string }
+                  database: { type: string, enum: [ok, unavailable] }
+                  time: { type: string, format: date-time }
+        "503":
+          description: SQLite is unavailable; the service is not ready.
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: cw_session
+      description: Cookie HttpOnly de la console. Les mutations exigent X-CSRF-Token.
+    bearerApiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: cw_<prefix>_<secret>
+      description: Clé API scopée rattachée à une boutique.
+    appSecret:
+      type: apiKey
+      in: header
+      name: X-App-Secret
+      description: Secret `cwa_...` de l'application de licensing.
+    licenseSession:
+      type: http
+      scheme: bearer
+      description: Session token opaque renvoyé par l'activation ou l'essai.
+
+  parameters:
+    StoreId:
+      name: store_id
+      in: path
+      required: true
+      schema: { type: string }
+    ProductId:
+      name: product_id
+      in: path
+      required: true
+      schema: { type: string }
+    VariantId:
+      name: variant_id
+      in: path
+      required: true
+      schema: { type: string }
+    OrderId:
+      name: order_id
+      in: path
+      required: true
+      schema: { type: string }
+    AppId:
+      name: app_id
+      in: path
+      required: true
+      schema: { type: string }
+    LicenseId:
+      name: license_id
+      in: path
+      required: true
+      schema: { type: string }
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema: { type: string }
+    WebhookId:
+      name: webhook_id
+      in: path
+      required: true
+      schema: { type: string }
+    KeyId:
+      name: key_id
+      in: path
+      required: true
+      schema: { type: string }
+    CouponId:
+      name: coupon_id
+      in: path
+      required: true
+      schema: { type: string }
+    FileId:
+      name: file_id
+      in: path
+      required: true
+      schema: { type: string }
+    EntryId:
+      name: entry_id
+      in: path
+      required: true
+      schema: { type: string }
+    ItemId:
+      name: item_id
+      in: path
+      required: true
+      schema: { type: string }
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string }
+    OrderToken:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
+      description: Token capability `cwo_...`.
+    DownloadToken:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: false
+      schema: { type: string }
+      description: Obligatoire pour les mutations authentifiées par cookie.
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 500 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0 }
+
+  responses:
+    BadRequest:
+      description: Requête invalide
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Authentification absente ou invalide
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Conflit métier
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Validation:
+      description: Validation échouée
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Trop de requêtes
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    StoreTheme:
+      type: object
+      description: Thème validé côté serveur ; les champs absents reprennent les valeurs par défaut.
+      properties:
+        preset: { type: string }
+        mode: { type: string, enum: [dark, light] }
+        background: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        surface: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        text: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        muted: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        accent: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        accent_2: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        border: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+        body_font: { type: string, enum: [manrope, inter, space-grotesk, dm-sans, playfair, jetbrains-mono, system] }
+        heading_font: { type: string, enum: [manrope, inter, space-grotesk, dm-sans, playfair, jetbrains-mono, system] }
+        radius: { type: integer, minimum: 0, maximum: 32 }
+        button_style: { type: string, enum: [solid, outline, soft] }
+        card_style: { type: string, enum: [glass, solid, outline] }
+        background_style: { type: string, enum: [aurora, mesh, grid, plain] }
+        density: { type: string, enum: [comfortable, compact] }
+        grid_columns: { type: integer, minimum: 1, maximum: 4 }
+        hero_eyebrow: { type: string, maxLength: 120 }
+        hero_title: { type: string, maxLength: 120 }
+        hero_subtitle: { type: string, maxLength: 500 }
+        announcement: { type: string, maxLength: 200 }
+        announcement_link: { type: string, format: uri }
+        announcement_tone: { type: string, enum: [accent, dark, light] }
+        footer_text: { type: string, maxLength: 240 }
+        seo_title: { type: string, maxLength: 70 }
+        seo_description: { type: string, maxLength: 200 }
+        favicon_emoji: { type: string, maxLength: 8 }
+        show_stock: { type: boolean }
+        show_search: { type: boolean }
+        show_powered_by: { type: boolean }
+        socials:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [label, url]
+            properties:
+              label: { type: string, maxLength: 24 }
+              url: { type: string, format: uri }
+
+    ThemeEnvelope:
+      type: object
+      properties:
+        theme:
+          $ref: "#/components/schemas/StoreTheme"
+        preset: { type: string }
+        custom_css: { type: string }
+        custom_css_limit: { type: integer }
+        presets:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    ImportRequest:
+      type: object
+      required: [provider]
+      properties:
+        provider: { type: string, enum: [sellauth, sellix, json] }
+        shop_id: { type: string }
+        api_key: { type: string, maxLength: 500 }
+        payload:
+          description: Tableau, {products:[…]} ou réponse brute SellAuth/Sellix pour provider json.
+        csv: { type: string }
+        conflict_policy: { type: string, enum: [skip, update], default: skip }
+        products:
+          type: array
+          description: Produits normalisés issus de l'aperçu, pour appliquer exactement ce qui a été validé.
+          items:
+            type: object
+            additionalProperties: true
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - bad_request
+                - unauthorized
+                - forbidden
+                - not_found
+                - conflict
+                - validation_error
+                - rate_limited
+                - payment_error
+                - internal_error
+            message: { type: string }
+
+    SetupStatus:
+      type: object
+      properties:
+        needs_setup: { type: boolean }
+        version: { type: string }
+        signing_key_id: { type: string }
+
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string }
+
+    SessionEnvelope:
+      type: object
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        csrf_token: { type: string }
+        stores:
+          type: array
+          items: { $ref: "#/components/schemas/Store" }
+
+    Store:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        currency: { type: string }
+        support_email: { type: [string, "null"], format: email }
+        logo_url: { type: [string, "null"], format: uri }
+        brand_color: { type: string }
+        status: { type: string, enum: [active, paused] }
+        stripe_publishable_key: { type: [string, "null"] }
+        stripe_configured: { type: boolean }
+        manual_instructions: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Product:
+      type: object
+      properties:
+        id: { type: string }
+        store_id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [active, draft, archived] }
+        sales: { type: integer }
+        variants:
+          type: array
+          items: { $ref: "#/components/schemas/Variant" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Variant:
+      type: object
+      properties:
+        id: { type: string }
+        product_id: { type: string }
+        name: { type: string }
+        sku: { type: [string, "null"] }
+        price_cents: { type: integer }
+        currency: { type: string }
+        stock: { type: [integer, "null"] }
+        stock_available: { type: [integer, "null"] }
+        pool_count: { type: integer }
+        delivery_type:
+          type: string
+          enum: [license_keys, generated_license, file, static, dynamic]
+        static_content: { type: [string, "null"] }
+        file_id: { type: [string, "null"] }
+        file_name: { type: [string, "null"] }
+        license_app_id: { type: [string, "null"] }
+        license_app_name: { type: [string, "null"] }
+        license_duration_hours: { type: [integer, "null"] }
+        license_max_devices: { type: integer }
+        license_features:
+          type: array
+          items: { type: string }
+        dynamic_url: { type: [string, "null"], format: uri }
+        max_downloads: { type: integer }
+        download_expiry_hours: { type: integer }
+        sort_order: { type: integer }
+        active: { type: boolean }
+
+    VariantInput:
+      type: object
+      required: [name, price_cents, delivery_type]
+      properties:
+        name: { type: string }
+        price_cents: { type: integer, minimum: 0 }
+        sku: { type: string }
+        stock: { type: [integer, "null"], minimum: 0 }
+        delivery_type:
+          type: string
+          enum: [license_keys, generated_license, file, static, dynamic]
+        static_content: { type: string, maxLength: 20000 }
+        file_id: { type: string }
+        license_app_id: { type: string }
+        license_duration_hours: { type: integer }
+        license_max_devices: { type: integer }
+        license_features:
+          type: array
+          items: { type: string }
+        dynamic_url: { type: string, format: uri }
+        max_downloads: { type: integer }
+        download_expiry_hours: { type: integer }
+        active: { type: boolean }
+        sort_order: { type: integer }
+
+    ProductFile:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        original_name: { type: string }
+        content_type: { type: string }
+        size_bytes: { type: integer }
+        sha256: { type: string }
+        created_at: { type: string, format: date-time }
+
+    InventoryItem:
+      type: object
+      properties:
+        id: { type: string }
+        masked: { type: string }
+        status: { type: string, enum: [available, reserved, delivered] }
+        order_id: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        delivered_at: { type: [string, "null"], format: date-time }
+
+    CouponInput:
+      type: object
+      required: [code, discount_type, amount]
+      properties:
+        code: { type: string, minLength: 3, maxLength: 32 }
+        discount_type: { type: string, enum: [percent, fixed] }
+        amount: { type: integer, minimum: 1 }
+        min_order_cents: { type: integer, minimum: 0 }
+        max_uses: { type: integer, minimum: 1 }
+        expires_at: { type: string, format: date-time }
+        active: { type: boolean }
+
+    Coupon:
+      allOf:
+        - $ref: "#/components/schemas/CouponInput"
+        - type: object
+          properties:
+            id: { type: string }
+            store_id: { type: string }
+            times_used: { type: integer }
+            created_at: { type: string, format: date-time }
+
+    OrderStatus:
+      type: string
+      enum: [pending, fulfilling, fulfilled, refunded, cancelled, failed]
+
+    Order:
+      type: object
+      properties:
+        id: { type: string }
+        store_id: { type: string }
+        number: { type: string }
+        customer_email: { type: string, format: email }
+        customer_name: { type: string }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        currency: { type: string }
+        subtotal_cents: { type: integer }
+        discount_cents: { type: integer }
+        total_cents: { type: integer }
+        payment_method: { type: string }
+        payment_url: { type: [string, "null"] }
+        coupon_code: { type: [string, "null"] }
+        notes: { type: string }
+        created_at: { type: string, format: date-time }
+        paid_at: { type: [string, "null"], format: date-time }
+        fulfilled_at: { type: [string, "null"], format: date-time }
+
+    OrderItem:
+      type: object
+      properties:
+        id: { type: string }
+        product_id: { type: string }
+        variant_id: { type: string }
+        product_name: { type: string }
+        variant_name: { type: string }
+        delivery_type: { type: string }
+        unit_price_cents: { type: integer }
+        quantity: { type: integer }
+        total_cents: { type: integer }
+
+    Delivery:
+      type: object
+      properties:
+        id: { type: string }
+        order_item_id: { type: string }
+        kind: { type: string }
+        status: { type: string }
+        content: { type: [string, "null"] }
+        download_url: { type: [string, "null"] }
+        download_count: { type: integer }
+        max_downloads: { type: [integer, "null"] }
+        expires_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    OrderDetail:
+      type: object
+      properties:
+        order: { $ref: "#/components/schemas/Order" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderItem" }
+        deliveries:
+          type: array
+          items: { $ref: "#/components/schemas/Delivery" }
+
+    Application:
+      type: object
+      properties:
+        id: { type: string }
+        store_id: { type: string }
+        name: { type: string }
+        slug: { type: string }
+        version: { type: string }
+        status: { type: string, enum: [active, paused] }
+        hwid_lock: { type: boolean }
+        force_hwid: { type: boolean }
+        min_hwid_len: { type: integer }
+        trial_enabled: { type: boolean }
+        trial_days: { type: integer }
+        update_url: { type: [string, "null"], format: uri }
+        secret_masked: { type: string }
+        license_count: { type: integer }
+        active_licenses: { type: integer }
+        banned_licenses: { type: integer }
+        device_count: { type: integer }
+        live_sessions: { type: integer }
+        created_at: { type: string, format: date-time }
+
+    LicenseStatus:
+      type: string
+      enum: [inactive, active, paused, banned, expired, revoked]
+
+    License:
+      type: object
+      properties:
+        id: { type: string }
+        app_id: { type: string }
+        app_name: { type: string }
+        key: { type: [string, "null"] }
+        key_masked: { type: string }
+        status: { $ref: "#/components/schemas/LicenseStatus" }
+        license_type: { type: string }
+        duration_hours: { type: [integer, "null"] }
+        max_devices: { type: integer }
+        note: { type: string }
+        customer_email: { type: [string, "null"], format: email }
+        order_id: { type: [string, "null"] }
+        plan: { type: string }
+        features:
+          type: array
+          items: { type: string }
+        activated_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    Device:
+      type: object
+      properties:
+        id: { type: string }
+        license_id: { type: string }
+        hwid_masked: { type: string }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+
+    LicenseDetail:
+      type: object
+      properties:
+        license: { $ref: "#/components/schemas/License" }
+        application: { $ref: "#/components/schemas/Application" }
+        devices:
+          type: array
+          items: { $ref: "#/components/schemas/Device" }
+        sessions:
+          type: array
+          items: { $ref: "#/components/schemas/ClientSession" }
+        hwid_resets:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+
+    ClientSession:
+      type: object
+      properties:
+        id: { type: string }
+        license_id: { type: string }
+        device_id: { type: string }
+        app_name: { type: string }
+        key_masked: { type: string }
+        hwid_masked: { type: [string, "null"] }
+        app_version: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+
+    AppVersion:
+      type: object
+      properties:
+        id: { type: string }
+        app_id: { type: string }
+        version: { type: string }
+        channel: { type: string }
+        download_url: { type: string, format: uri }
+        notes: { type: string }
+        mandatory: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    AppVariable:
+      type: object
+      properties:
+        id: { type: string }
+        key: { type: string }
+        value: { type: string }
+        sensitive: { type: boolean }
+        updated_at: { type: string, format: date-time }
+
+    SigningKey:
+      type: object
+      properties:
+        kid: { type: string }
+        algorithm: { type: string }
+        public_key: { type: string }
+
+    Activation:
+      type: object
+      properties:
+        success: { type: boolean }
+        license:
+          type: object
+          additionalProperties: true
+        session:
+          type: object
+          properties:
+            token: { type: string }
+            expires_at: { type: string, format: date-time }
+        certificate:
+          type: object
+          additionalProperties: true
+        signing_key: { $ref: "#/components/schemas/SigningKey" }
+        application:
+          type: object
+          additionalProperties: true
+
+    Heartbeat:
+      type: object
+      properties:
+        success: { type: boolean }
+        certificate:
+          type: object
+          additionalProperties: true
+        signing_key: { $ref: "#/components/schemas/SigningKey" }
+        session_expires_at: { type: string, format: date-time }
+        license:
+          type: object
+          additionalProperties: true
+
+    Scope:
+      type: string
+      enum:
+        - store:read
+        - store:write
+        - products:read
+        - products:write
+        - orders:read
+        - orders:write
+        - licenses:read
+        - licenses:write
+        - analytics:read
+        - webhooks:write
+
+    ApiKey:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        prefix: { type: string }
+        masked: { type: string }
+        scopes:
+          type: array
+          items: { $ref: "#/components/schemas/Scope" }
+        last_used_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: [string, "null"], format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    Webhook:
+      type: object
+      properties:
+        id: { type: string }
+        url: { type: string, format: uri }
+        description: { type: string }
+        events:
+          type: array
+          items: { type: string }
+        active: { type: boolean }
+        secret_masked: { type: string }
+        created_at: { type: string, format: date-time }
+
+    WebhookDelivery:
+      type: object
+      properties:
+        id: { type: string }
+        event: { type: string }
+        status: { type: string }
+        attempts: { type: integer }
+        response_status: { type: [integer, "null"] }
+        last_error: { type: [string, "null"] }
+        next_attempt_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        delivered_at: { type: [string, "null"], format: date-time }
+        payload:
+          type: [object, "null"]
+          additionalProperties: true
+
+    Customer:
+      type: object
+      properties:
+        email: { type: string, format: email }
+        name: { type: string }
+        orders: { type: integer }
+        spent_cents: { type: integer }
+        last_order: { type: string, format: date-time }
+        first_order: { type: string, format: date-time }
+
+    BlacklistEntry:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [email, domain, ip, country] }
+        value: { type: string }
+        reason: { type: string }
+        created_at: { type: string, format: date-time }
+
+    AuditLog:
+      type: object
+      additionalProperties: true
+
+    Analytics:
+      type: object
+      properties:
+        revenue_cents: { type: integer }
+        orders: { type: integer }
+        customers: { type: integer }
+        average_order_cents: { type: integer }
+        refunded_cents: { type: integer }
+        conversion_rate: { type: number }
+        views: { type: integer }
+        active_licenses: { type: integer }
+        activations: { type: integer }
+        series:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              revenue_cents: { type: integer }
+              orders: { type: integer }
+        top_products:
+          type: array
+          items:
+            type: object
+            properties:
+              product_id: { type: string }
+              name: { type: string }
+              units: { type: integer }
+              revenue_cents: { type: integer }
+
+    Storefront:
+      type: object
+      properties:
+        store:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+            slug: { type: string }
+            description: { type: string }
+            currency: { type: string }
+            support_email: { type: [string, "null"], format: email }
+            logo_url: { type: [string, "null"], format: uri }
+            brand_color: { type: string }
+            status: { type: string, enum: [active, paused] }
+            payment_methods:
+              type: array
+              items: { type: string, enum: [manual, stripe] }
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              slug: { type: string }
+              description: { type: string }
+              variants:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    price_cents: { type: integer }
+                    currency: { type: string }
+                    stock_available: { type: [integer, "null"] }
+                    instant: { type: boolean }
+                    license: { type: boolean }
+
+    CheckoutRequest:
+      type: object
+      required: [email, items]
+      properties:
+        email: { type: string, format: email }
+        name: { type: string }
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [variant_id]
+            properties:
+              variant_id: { type: string }
+              quantity: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        coupon_code: { type: string }
+        payment_method: { type: string, enum: [manual, stripe] }
+        notes: { type: string, maxLength: 1000 }
+
+    PublicOrder:
+      type: object
+      properties:
+        order: { $ref: "#/components/schemas/Order" }
+        store:
+          type: object
+          properties:
+            name: { type: string }
+            slug: { type: string }
+            support_email: { type: [string, "null"] }
+            brand_color: { type: string }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderItem" }
+        deliveries:
+          type: array
+          items: { $ref: "#/components/schemas/Delivery" }
+        payment:
+          type: object
+          properties:
+            method: { type: string }
+            checkout_url: { type: [string, "null"] }
+            instructions: { type: [string, "null"] }
+        access_token: { type: [string, "null"] }
+        order_url: { type: [string, "null"] }

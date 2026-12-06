@@ -1,0 +1,40 @@
+services:
+  cloudware:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cloudware:local
+    container_name: cloudware
+    restart: unless-stopped
+    ports:
+      - "${CW_PORT:-8080}:8080"
+    environment:
+      CW_BIND: 0.0.0.0:8080
+      CW_PUBLIC_URL: ${CW_PUBLIC_URL:-http://localhost:8080}
+      CW_DATA_DIR: /app/data
+      CW_DATABASE_URL: sqlite:///app/data/cloudware.db
+      CW_MASTER_KEY: ${CW_MASTER_KEY:-}
+      CW_SECURE_COOKIES: ${CW_SECURE_COOKIES:-false}
+      CW_TRUST_PROXY: ${CW_TRUST_PROXY:-false}
+      CW_CAPTCHA_SEND_IP: ${CW_CAPTCHA_SEND_IP:-false}
+      CW_STORE_IP_HASHES: ${CW_STORE_IP_HASHES:-true}
+      CW_ALLOW_PRIVATE_WEBHOOKS: ${CW_ALLOW_PRIVATE_WEBHOOKS:-false}
+      CW_DOMAIN_CNAME_TARGET: ${CW_DOMAIN_CNAME_TARGET:-}
+      CW_CORS_ORIGINS: ${CW_CORS_ORIGINS:-http://localhost:5173}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - cloudware_data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  cloudware_data:
+    name: cloudware_data
