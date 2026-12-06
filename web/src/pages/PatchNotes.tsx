@@ -28,6 +28,7 @@ import { PageHeader } from "../components/ui";
 import { cn } from "../lib/utils";
 
 const GROUP_ICONS: Record<string, typeof Sparkles> = {
+  launch: Rocket,
   console: Layers,
   theme: Palette,
   import: Store,
@@ -76,8 +77,8 @@ export function PatchNotes() {
     <div className="animate-fade">
       <PageHeader
         eyebrow="Nouveautés"
-        title="CloudWare 0.1.2 — Studio."
-        description="La plus grosse mise à jour de CloudWare : thème complet, imports de boutiques, MCP enrichi et une console repensée."
+        title="CloudWare 0.1.3 — Launch."
+        description="La console est désormais embarquée dans le binaire, le Launch Center audite chaque boutique et le MCP passe à 25 outils."
         actions={
           <>
             <Link to={`/app/theme`} className="btn btn-secondary">
@@ -107,12 +108,12 @@ export function PatchNotes() {
               </span>
             </div>
             <h2 className="mt-4 max-w-2xl text-2xl font-bold tracking-tight text-mist sm:text-[34px] sm:leading-[1.15]">
-              Votre boutique, enfin <span className="text-neon">vous</span>. Vos imports, enfin{" "}
-              <span className="text-violet">automatiques</span>.
+              Un binaire. <span className="text-neon">Toute la plateforme.</span> Un lancement{" "}
+              <span className="text-violet">sans angle mort</span>.
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
-              Theme Studio, import SellAuth/Sellix/JSON/CSV, MCP complet et une interface
-              retravaillée de fond en comble. Tout est local, chiffré et sans télémétrie.
+              SPA embarquée, Launch Center, personnalisation du logo au CTA, MCP à 25 outils,
+              durcissement CSP/CORS et landing reconstruite. Toujours local et sans télémétrie.
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2.5 lg:min-w-[300px]">
@@ -165,7 +166,7 @@ export function PatchNotes() {
                 <Wand2 size={12} className="text-violet" /> À essayer
               </p>
               <p className="mt-1.5 text-[10px] leading-relaxed text-faint">
-                Ouvrez la palette avec ⌘K puis tapez « thème » ou « import ».
+                                  Ouvrez la palette avec ⌘K puis tapez « launch », « thème » ou « import ».
               </p>
             </div>
           </div>
@@ -302,7 +303,7 @@ export function PatchNotes() {
                   Ensuite
                 </p>
                 <h3 className="mt-1 text-sm font-bold text-mist">
-                  0.1.3 — collaboration, thèmes partagés, import planifié.
+                  0.1.4 — collaboration, thèmes partagés, import planifié.
                 </h3>
                 <p className="mt-1 max-w-lg text-[11px] leading-relaxed text-muted">
                   Les prochains chantiers arrivent sans télémétrie : rôles multiples, export de

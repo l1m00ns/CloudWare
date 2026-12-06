@@ -3,6 +3,56 @@
 Toutes les évolutions notables de CloudWare. Format inspiré de Keep a Changelog,
 versionnage sémantique.
 
+## [0.1.3] — 2026-12-06 — « Launch »
+
+La console est désormais **embarquée dans le binaire**. Cette release ajoute le
+Launch Center, étend la personnalisation du storefront, porte le MCP à 25 outils
+et durcit la configuration de production.
+
+### Console embarquée
+
+- `rust-embed` compile le bundle Vite dans l'exécutable Rust.
+- Un seul binaire sert l'API, le MCP, la console et les storefronts.
+- Fallback SPA côté serveur : toutes les routes React fonctionnent sans serveur statique.
+- Assets fingerprintés servis un an en `immutable`, index en `no-cache`.
+- `build.rs` crée un placeholder explicite si `web/dist` n'existe pas.
+- Dockerfile construit le frontend avant Cargo et n'installe plus `web/dist` au runtime.
+
+### Launch Center
+
+- Endpoint `GET /api/v1/stores/{id}/launch-audit` en lecture seule.
+- Score pondéré sur 100, grade A–D et statut `ready` basé sur quatre contrôles obligatoires.
+- Audit du catalogue : produits actifs, prix, images et sources de livraison.
+- Audit des paiements, du SMTP, du support, du thème, du domaine et du captcha.
+- Prochaine meilleure action et liens directs vers la correction.
+- Export JSON et copie texte du rapport.
+- Page `Launch Center` dans la console, entrée dédiée dans la palette ⌘K.
+
+### MCP
+
+- `cloudware_launch_audit` expose le même audit de readiness aux agents.
+- `cloudware_get_store` expose les réglages non secrets et les moyens de paiement disponibles.
+- 25 outils au total, toujours scopés et audités.
+- Prompt `store_launch_audit` aligné sur le nouvel audit.
+
+### Personnalisation
+
+- Logo du storefront par URL HTTPS validée.
+- Image de fond du hero avec voile de lisibilité.
+- Libellé et cible du CTA personnalisables (ancre ou URL).
+- Jusqu'à cinq liens de navigation, avec validation serveur.
+- Tri éditorial des produits featured activable ou désactivable.
+- Aperçu Theme Studio enrichi : logo, navigation et CTA réels.
+
+### Sécurité & infrastructure
+
+- CSP de production sans `localhost`, `object-src 'none'` et `upgrade-insecure-requests`.
+- CORS : un wildcard n'est plus combiné avec `allow_credentials`.
+- Rate limiter : récupération d'un mutex empoisonné au lieu d'un panic.
+- CI GitHub Actions et release multi-plateformes (Linux, macOS Intel/ARM, Windows).
+- Landing publique reconstruite : hero, bento, Launch Center, thème interactif, comparatif, MCP, sécurité, FAQ.
+- Palette de commandes migrée sur Radix Dialog avec état Zustand.
+
 ## [0.1.2] — 2026-12-06 — « Studio »
 
 La plus grande mise à jour de CloudWare : Theme Studio complet, imports SellAuth,

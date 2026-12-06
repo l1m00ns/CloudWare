@@ -83,10 +83,11 @@ function PublicHeader({ data }: { data: StorefrontData }) {
     >
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          {store.logo_url ? (
+          {theme.logo_url || store.logo_url ? (
             <img
-              src={store.logo_url}
+              src={theme.logo_url || store.logo_url || ""}
               alt={store.name}
+              referrerPolicy="no-referrer"
               className="h-9 w-9 rounded-lg border object-cover"
               style={{ borderColor: theme.border }}
             />
@@ -108,7 +109,20 @@ function PublicHeader({ data }: { data: StorefrontData }) {
           </div>
         </div>
         <div className="flex items-center gap-3">
-          {store.support_email && (
+          {theme.nav_links.length > 0 ? (
+            theme.nav_links.slice(0, 4).map((link) => (
+              <a
+                key={`${link.label}-${link.url}`}
+                href={link.url}
+                target={link.url.startsWith("#") ? undefined : "_blank"}
+                rel={link.url.startsWith("#") ? undefined : "noreferrer"}
+                className="hidden text-xs transition hover:opacity-80 sm:block"
+                style={{ color: theme.muted }}
+              >
+                {link.label}
+              </a>
+            ))
+          ) : store.support_email ? (
             <a
               href={`mailto:${store.support_email}`}
               className="hidden text-xs transition hover:opacity-80 sm:block"
@@ -116,7 +130,7 @@ function PublicHeader({ data }: { data: StorefrontData }) {
             >
               Support
             </a>
-          )}
+          ) : null}
           <a
             href="#catalogue"
             className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition hover:opacity-80"
@@ -194,6 +208,7 @@ export function Storefront({
             product.variants.some((variant) => variant.name.toLowerCase().includes(needle)),
         )
       : list;
+    if (!data?.store.theme.show_featured) return matching;
     return [...matching].sort((a, b) => Number(b.featured) - Number(a.featured));
   }, [data, search]);
 
@@ -403,7 +418,19 @@ export function Storefront({
         )}
       >
         {!embedded && (
-        <section className={cn("text-center", theme.density === "compact" ? "py-12 sm:py-16" : "py-16 sm:py-24")}>
+        <section
+          className={cn("relative text-center", theme.density === "compact" ? "py-12 sm:py-16" : "py-16 sm:py-24")}
+          style={
+            theme.hero_image_url
+              ? {
+                  backgroundImage: `linear-gradient(${theme.background}d9, ${theme.background}f0), url(${theme.hero_image_url})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  borderRadius: `${theme.radius}px`,
+                }
+              : undefined
+          }
+        >
           <div
             className="mx-auto flex h-16 w-16 items-center justify-center overflow-hidden border text-xl font-bold shadow-2xl"
             style={{
@@ -413,8 +440,13 @@ export function Storefront({
               borderRadius: `${Math.max(8, theme.radius)}px`,
             }}
           >
-            {store.logo_url ? (
-              <img src={store.logo_url} alt="" className="h-full w-full object-cover" />
+            {theme.logo_url || store.logo_url ? (
+              <img
+                src={theme.logo_url || store.logo_url || ""}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
             ) : (
               store.name.slice(0, 2).toUpperCase()
             )}
@@ -453,7 +485,9 @@ export function Storefront({
           </div>
           {products.length > 0 && (
             <a
-              href="#catalogue"
+              href={theme.hero_cta_url || "#catalogue"}
+              target={theme.hero_cta_url && !theme.hero_cta_url.startsWith("#") ? "_blank" : undefined}
+              rel={theme.hero_cta_url && !theme.hero_cta_url.startsWith("#") ? "noreferrer" : undefined}
               className="mt-8 inline-flex items-center gap-2 px-6 py-3 text-sm font-bold transition hover:brightness-105"
               style={{
                 background:
@@ -469,7 +503,7 @@ export function Storefront({
                   theme.button_style === "soft" ? "999px" : `${Math.max(6, theme.radius / 2)}px`,
               }}
             >
-              Découvrir le catalogue
+              {theme.hero_cta_label || "Découvrir le catalogue"}
               <ArrowRight size={16} />
             </a>
           )}

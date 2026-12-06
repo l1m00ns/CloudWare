@@ -241,24 +241,44 @@ function ThemePreview({
         style={{ borderColor: theme.border, background: `${theme.surface}dd` }}
       >
         <div className="flex items-center gap-2">
-          <span
-            className="flex h-6 w-6 items-center justify-center rounded-md text-[9px] font-bold"
-            style={{ background: theme.accent, color: theme.mode === "light" ? "#fff" : "#05070d" }}
-          >
-            {name.slice(0, 2).toUpperCase()}
-          </span>
+          {theme.logo_url ? (
+            <img
+              src={theme.logo_url}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="h-6 w-6 rounded-md object-cover"
+            />
+          ) : (
+            <span
+              className="flex h-6 w-6 items-center justify-center rounded-md text-[9px] font-bold"
+              style={{ background: theme.accent, color: theme.mode === "light" ? "#fff" : "#05070d" }}
+            >
+              {name.slice(0, 2).toUpperCase()}
+            </span>
+          )}
           <span className="text-[11px] font-bold" style={{ color: theme.text }}>
             {name}
           </span>
         </div>
         <div className="flex items-center gap-2 text-[8px]" style={{ color: theme.muted }}>
+          {theme.nav_links.slice(0, 2).map((link) => (
+            <span key={link.url}>{link.label}</span>
+          ))}
           {theme.show_search && <Search size={10} />}
-          <span className="rounded-full border px-2 py-0.5" style={{ borderColor: theme.border }}>
-            Catalogue
-          </span>
         </div>
       </div>
-      <div className={cn("px-5 text-center", theme.density === "compact" ? "py-7" : "py-10")}>
+      <div
+        className={cn("relative px-5 text-center", theme.density === "compact" ? "py-7" : "py-10")}
+        style={
+          theme.hero_image_url
+            ? {
+                backgroundImage: `linear-gradient(${theme.background}e6, ${theme.background}f2), url(${theme.hero_image_url})`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+              }
+            : undefined
+        }
+      >
         <p
           className="mx-auto inline-flex rounded-full border px-2.5 py-1 text-[7px] font-bold uppercase tracking-[0.16em]"
           style={{ borderColor: theme.border, color: theme.muted }}
@@ -292,7 +312,7 @@ function ThemePreview({
             borderRadius: theme.button_style === "soft" ? "999px" : `${Math.max(4, theme.radius / 2)}px`,
           }}
         >
-          Découvrir <ArrowUpRight size={8} />
+          {theme.hero_cta_label || "Découvrir"} <ArrowUpRight size={8} />
         </span>
       </div>
       <div className="px-4 pb-5">
@@ -448,6 +468,12 @@ export function ThemeStudio() {
         hero_eyebrow: current.hero_eyebrow,
         hero_title: current.hero_title,
         hero_subtitle: current.hero_subtitle,
+        hero_image_url: current.hero_image_url,
+        hero_cta_label: current.hero_cta_label,
+        hero_cta_url: current.hero_cta_url,
+        logo_url: current.logo_url,
+        nav_links: current.nav_links,
+        show_featured: current.show_featured,
         announcement: current.announcement,
         announcement_link: current.announcement_link,
         announcement_tone: current.announcement_tone,
@@ -479,9 +505,9 @@ export function ThemeStudio() {
   return (
     <div className="animate-fade">
       <PageHeader
-        eyebrow="0.1.2 · Theme Studio"
-        title="Sculptez votre storefront."
-        description="Couleurs, typographie, mise en page et contenu : chaque changement est validé côté serveur puis publié instantanément."
+        eyebrow="0.1.3 · Theme Studio"
+        title="Sculptez chaque pixel."
+        description="Couleurs, typographie, logo, hero, navigation et contenu : chaque changement est validé côté serveur puis publié instantanément."
         actions={
           <>
             <Link to={`/s/${store.slug}`} target="_blank" className="btn btn-secondary">
@@ -757,6 +783,37 @@ export function ThemeStudio() {
                   placeholder="https://exemple.com/nouveautes"
                 />
               </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Logo (URL)" hint="Carré ou paysage, servi en HTTPS.">
+                  <Input
+                    value={theme.logo_url}
+                    onChange={(event) => update({ logo_url: event.target.value })}
+                    placeholder="https://cdn.exemple.com/logo.png"
+                  />
+                </Field>
+                <Field label="Image du hero (URL)" hint="Utilisée comme fond derrière le titre.">
+                  <Input
+                    value={theme.hero_image_url}
+                    onChange={(event) => update({ hero_image_url: event.target.value })}
+                    placeholder="https://cdn.exemple.com/hero.webp"
+                  />
+                </Field>
+                <Field label="Libellé du CTA" hint="40 caractères maximum.">
+                  <Input
+                    value={theme.hero_cta_label}
+                    maxLength={40}
+                    onChange={(event) => update({ hero_cta_label: event.target.value })}
+                    placeholder="Découvrir le catalogue"
+                  />
+                </Field>
+                <Field label="Cible du CTA" hint="Ancre (#catalogue) ou URL https.">
+                  <Input
+                    value={theme.hero_cta_url}
+                    onChange={(event) => update({ hero_cta_url: event.target.value })}
+                    placeholder="#catalogue"
+                  />
+                </Field>
+              </div>
               <Field label="Texte du footer">
                 <Input
                   value={theme.footer_text}
@@ -808,7 +865,70 @@ export function ThemeStudio() {
                 checked={theme.show_powered_by}
                 onChange={(show_powered_by) => update({ show_powered_by })}
               />
+              <Toggle
+                label="Mise en avant éditoriale"
+                hint="Affiche une sélection de produits en tête de catalogue."
+                checked={theme.show_featured}
+                onChange={(show_featured) => update({ show_featured })}
+              />
             </div>
+          </Panel>
+
+          <Panel
+            title="Navigation du storefront"
+            description="Cinq liens maximum. Les ancres (#catalogue) restent dans la page, les URLs s'ouvrent ailleurs."
+            icon={LayoutGrid}
+            action={
+              theme.nav_links.length < 5 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => update({ nav_links: [...theme.nav_links, { label: "", url: "" }] })}
+                >
+                  <Plus size={13} /> Ajouter
+                </Button>
+              ) : undefined
+            }
+          >
+            {theme.nav_links.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-faint">
+                Navigation automatique : Catalogue et Support. Ajoutez des liens pour la personnaliser.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {theme.nav_links.map((link, index) => (
+                  <div key={index} className="grid gap-2 sm:grid-cols-[150px_1fr_auto]">
+                    <Input
+                      value={link.label}
+                      placeholder="FAQ"
+                      maxLength={24}
+                      onChange={(event) => {
+                        const nav_links = [...theme.nav_links];
+                        nav_links[index] = { ...link, label: event.target.value };
+                        update({ nav_links });
+                      }}
+                    />
+                    <Input
+                      value={link.url}
+                      placeholder="#faq"
+                      onChange={(event) => {
+                        const nav_links = [...theme.nav_links];
+                        nav_links[index] = { ...link, url: event.target.value };
+                        update({ nav_links });
+                      }}
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Supprimer le lien"
+                      onClick={() => update({ nav_links: theme.nav_links.filter((_, i) => i !== index) })}
+                    >
+                      <Trash2 size={14} />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
           </Panel>
 
           <Panel

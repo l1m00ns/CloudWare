@@ -18,6 +18,7 @@ import {
   Palette,
   Plus,
   ReceiptText,
+  Rocket,
   Search,
   Settings,
   ShieldCheck,
@@ -36,6 +37,7 @@ import { useToast } from "../lib/toast";
 import type { Store } from "../lib/types";
 import { initials } from "../lib/format";
 import { WorkspaceContext, type WorkspaceValue } from "../lib/workspace";
+import { usePalette } from "../lib/palette";
 import { cn } from "../lib/utils";
 import { Button, Field, Input, Modal, Select, Spinner } from "./ui";
 import { Logo, LogoMark } from "./Logo";
@@ -49,6 +51,7 @@ const NAV: {
     section: "Pilotage",
     items: [
       { to: "/app", label: "Vue d'ensemble", icon: LayoutDashboard, end: true },
+      { to: "/app/launch", label: "Launch Center", icon: Rocket },
       { to: "/app/orders", label: "Commandes", icon: ReceiptText },
       { to: "/app/support", label: "Support", icon: LifeBuoy },
       { to: "/app/customers", label: "Clients", icon: Users },
@@ -82,12 +85,13 @@ const NAV: {
   },
   {
     section: "Nouveautés",
-    items: [{ to: "/app/patchnotes", label: "Changelog 0.1.2", icon: Sparkles }],
+    items: [{ to: "/app/patchnotes", label: "Changelog 0.1.3", icon: Sparkles }],
   },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
   "/app": "Vue d'ensemble",
+  "/app/launch": "Launch Center",
   "/app/orders": "Commandes",
   "/app/support": "Support",
   "/app/customers": "Clients",
@@ -95,7 +99,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/app/products": "Produits",
   "/app/theme": "Studio de thème",
   "/app/import": "Importer un catalogue",
-  "/app/patchnotes": "Nouveautés 0.1.2",
+  "/app/patchnotes": "Nouveautés 0.1.3",
   "/app/licensing": "Licences",
   "/app/payments": "Paiements & alertes",
   "/app/email": "E-mail & SMTP",
@@ -225,7 +229,8 @@ export function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [userOpen, setUserOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const setPaletteOpen = usePalette((state) => state.setOpen);
+  const togglePalette = usePalette((state) => state.toggle);
 
   useEffect(() => {
     if (stores.length === 0) return;
@@ -245,12 +250,12 @@ export function DashboardLayout() {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setPaletteOpen((value) => !value);
+        togglePalette();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [togglePalette]);
 
   const store = stores.find((entry) => entry.id === selectedId) ?? null;
   const pageTitle = PAGE_TITLES[location.pathname] ?? "CloudWare";
@@ -398,9 +403,14 @@ export function DashboardLayout() {
                         New
                       </span>
                     )}
+                    {to === "/app/launch" && (
+                      <span className="ml-auto rounded bg-lime/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-lime">
+                        New
+                      </span>
+                    )}
                     {to === "/app/patchnotes" && (
                       <span className="ml-auto rounded bg-amber/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber">
-                        0.1.2
+                        0.1.3
                       </span>
                     )}
                   </NavLink>
@@ -432,7 +442,7 @@ export function DashboardLayout() {
               <span className="h-1.5 w-1.5 rounded-full bg-lime shadow-[0_0_8px_rgba(163,230,53,0.6)]" />
               Self-hosted
             </span>
-            <span className="font-mono">v0.1.2</span>
+            <span className="font-mono">v0.1.3</span>
           </div>
           <button
             onClick={signOut}
@@ -569,9 +579,7 @@ export function DashboardLayout() {
         onCreated={(created) => selectStore(created.id)}
       />
 
-      {workspace && (
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      )}
+      {workspace && <CommandPalette />}
     </div>
   );
 }

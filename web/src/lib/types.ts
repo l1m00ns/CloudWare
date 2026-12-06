@@ -419,6 +419,12 @@ export interface StoreTheme {
   hero_eyebrow: string;
   hero_title: string;
   hero_subtitle: string;
+  hero_image_url: string;
+  hero_cta_label: string;
+  hero_cta_url: string;
+  logo_url: string;
+  nav_links: ThemeSocialLink[];
+  show_featured: boolean;
   announcement: string;
   announcement_link: string;
   announcement_tone: "accent" | "dark" | "light";
@@ -439,6 +445,39 @@ export interface ThemePreset {
   mode: "dark" | "light";
   colors: string[];
   theme: StoreTheme;
+}
+
+export interface LaunchCheck {
+  id: string;
+  label: string;
+  status: "pass" | "warn" | "fail";
+  detail: string;
+  action: string;
+  action_label: string;
+  required: boolean;
+}
+
+export interface LaunchAudit {
+  ready: boolean;
+  score: number;
+  grade: string;
+  headline: string;
+  goals_remaining: number;
+  checks: LaunchCheck[];
+  summary: {
+    products: number;
+    active_products: number;
+    publishable_products: number;
+    draft_products: number;
+    delivery_issues: number;
+    missing_images: number;
+    open_orders: number;
+    integrations: number;
+    api_keys: number;
+    webhooks: number;
+    verified_domains: number;
+  };
+  generated_at: string;
 }
 
 export interface ThemeResponse {

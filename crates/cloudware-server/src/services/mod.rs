@@ -7,4 +7,5 @@ pub mod licensing;
 pub mod maintenance;
 pub mod notifications;
 pub mod payments;
+pub mod readiness;
 pub mod webhooks;

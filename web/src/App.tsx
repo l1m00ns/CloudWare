@@ -12,6 +12,9 @@ import { OrderPage } from "./pages/OrderPage";
 // The dashboard is split by route so the public storefront and landing page
 // stay small. Each page is only downloaded when it is actually opened.
 const Overview = lazy(() => import("./pages/Overview").then((m) => ({ default: m.Overview })));
+const LaunchCenter = lazy(() =>
+  import("./pages/LaunchCenter").then((m) => ({ default: m.LaunchCenter })),
+);
 const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
 const Products = lazy(() => import("./pages/Products").then((m) => ({ default: m.Products })));
 const Licensing = lazy(() => import("./pages/Licensing").then((m) => ({ default: m.Licensing })));
@@ -65,6 +68,7 @@ export function App() {
         }
       >
         <Route index element={<Overview />} />
+        <Route path="launch" element={<LaunchCenter />} />
         <Route path="orders" element={<Orders />} />
         <Route path="customers" element={<Customers />} />
         <Route path="growth" element={<Growth />} />

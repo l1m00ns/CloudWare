@@ -28,6 +28,9 @@ RUN mkdir -p crates/cloudware-core/src crates/cloudware-server/src crates/cloudw
     && rm -rf crates/cloudware-core/src crates/cloudware-server/src crates/cloudware-sdk/src
 
 COPY crates/ ./crates/
+# The server embeds the console at compile time: the real Vite bundle must exist
+# before this cargo build, otherwise the placeholder is compiled instead.
+COPY --from=web /build/web/dist ./web/dist
 RUN touch crates/cloudware-core/src/lib.rs crates/cloudware-server/src/main.rs \
     && cargo build --release -p cloudware-server
 
@@ -42,7 +45,6 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY --from=server /build/target/release/cloudware /usr/local/bin/cloudware
-COPY --from=web /build/web/dist /app/web/dist
 
 RUN mkdir -p /app/data /app/data/uploads \
     && chown -R cloudware:cloudware /app

@@ -104,6 +104,7 @@ curl -X POST https://cloud.example.com/api/v1/setup \
 | POST | `/api/v1/stores/{id}/blacklist` | `orders:write` | Ajoute une règle. |
 | DELETE | `/api/v1/stores/{id}/blacklist/{entry}` | `orders:write` | Supprime une règle. |
 | GET | `/api/v1/stores/{id}/audit` | `store:read` | Journal d'audit. |
+| GET | `/api/v1/stores/{id}/launch-audit` | `store:read` | Audit de readiness en lecture seule : score, contrôles et prochaine action. |
 
 ```json
 {
@@ -507,6 +508,8 @@ curl https://cloud.example.com/mcp \
 | `cloudware_create_coupon` | `products:write` | Coupon. |
 | `cloudware_analytics` | `analytics:read` | Série et top produits. |
 | `cloudware_list_customers` | `orders:read` | Clients agrégés. |
+| `cloudware_get_store` | `store:read` | Réglages non secrets et moyens de paiement disponibles. |
+| `cloudware_launch_audit` | `store:read` | Audit de readiness, score et blocages. |
 | `cloudware_get_theme` | `store:read` | Thème, CSS et presets. |
 | `cloudware_update_theme` | `store:write` | Remplace le thème validé. |
 | `cloudware_list_integrations` | `store:read` | Intégrations sans clé. |
@@ -613,7 +616,7 @@ livraison `static`.
 `GET /healthz` et `GET /api/health` renvoient :
 
 ```json
-{ "status": "ok", "service": "cloudware", "database": "ok", "version": "0.1.2", "time": "…" }
+{ "status": "ok", "service": "cloudware", "database": "ok", "version": "0.1.3", "time": "…" }
 ```
 
 Le endpoint exécute `SELECT 1` sur SQLite. Si la base est indisponible, il

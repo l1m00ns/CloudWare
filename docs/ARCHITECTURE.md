@@ -18,7 +18,7 @@ obligatoires et rend la sauvegarde triviale.
 │  /api/public   storefront, checkout, webhook Stripe, commandes, downloads   │
 │  /mcp          JSON-RPC 2.0 (outils scopés)                                 │
 │  /healthz      liveness                                                     │
-│  /*            ServeDir(web/dist) + fallback SPA                            │
+│  /*            SPA embarquée (rust-embed) + fallback client                 │
 │                                                                             │
 │  routes → services → SQLx / coffre / signer / webhooks                      │
 └──────────────┬───────────────────────────────┬──────────────────────────────┘
@@ -248,12 +248,12 @@ web/src/
 └── pages/            Landing, auth, dashboard, storefront, commande
 ```
 
-- TanStack Query gère l'état serveur ; pas de store global inutile.
+- TanStack Query gère l'état serveur ; Zustand ne porte que l'état UI global (palette ⌘K).
 - `api()` injecte `/api`, le cookie et le CSRF.
 - Le storefront et la page de commande sont publics et n'utilisent pas le layout
   de console.
 - La console est protégée par `RequireAuth`.
-- Le build Vite produit `web/dist`, servi par Axum avec fallback SPA.
+- Le build Vite produit `web/dist`, compilé dans le binaire par `rust-embed` ; Axum sert la SPA et son fallback client sans dossier externe.
 - La CSP interdit les scripts inline et les CDN. Les couleurs dynamiques passent
   par `style` (autorisé pour les styles inline).
 

@@ -52,6 +52,12 @@ pub struct Theme {
     pub hero_eyebrow: String,
     pub hero_title: String,
     pub hero_subtitle: String,
+    pub hero_image_url: String,
+    pub hero_cta_label: String,
+    pub hero_cta_url: String,
+    pub logo_url: String,
+    pub nav_links: Vec<SocialLink>,
+    pub show_featured: bool,
     pub announcement: String,
     pub announcement_link: String,
     pub announcement_tone: String,
@@ -88,6 +94,12 @@ impl Default for Theme {
             hero_eyebrow: "Boutique vérifiée · livraison instantanée".into(),
             hero_title: String::new(),
             hero_subtitle: String::new(),
+            hero_image_url: String::new(),
+            hero_cta_label: "Découvrir le catalogue".into(),
+            hero_cta_url: String::new(),
+            logo_url: String::new(),
+            nav_links: Vec::new(),
+            show_featured: true,
             announcement: String::new(),
             announcement_link: String::new(),
             announcement_tone: "accent".into(),
@@ -270,6 +282,7 @@ impl Theme {
         clean(&mut self.hero_eyebrow, 120);
         clean(&mut self.hero_title, 120);
         clean(&mut self.hero_subtitle, 500);
+        clean(&mut self.hero_cta_label, 40);
         clean(&mut self.announcement, 200);
         clean(&mut self.footer_text, 240);
         clean(&mut self.seo_title, 70);
@@ -281,6 +294,46 @@ impl Theme {
             return Err("Announcement link must be an http(s) URL.".into());
         }
         self.announcement_link = link;
+
+        for (label, value) in [
+            ("Logo", &mut self.logo_url),
+            ("Hero image", &mut self.hero_image_url),
+        ] {
+            let url = value.trim().to_string();
+            if !url.is_empty() && !valid_link(&url) {
+                return Err(format!("{label} must be an http(s) URL."));
+            }
+            *value = url;
+        }
+        let cta = self.hero_cta_url.trim().to_string();
+        if !cta.is_empty() && !valid_nav_href(&cta) {
+            return Err("Hero CTA must be an anchor or an http(s) URL.".into());
+        }
+        self.hero_cta_url = cta;
+        if self.hero_cta_label.is_empty() {
+            self.hero_cta_label = "Découvrir le catalogue".into();
+        }
+
+        if self.nav_links.len() > 5 {
+            return Err("A theme supports at most 5 navigation links.".into());
+        }
+        let mut nav_links = Vec::with_capacity(self.nav_links.len());
+        for link in self.nav_links.into_iter() {
+            let url = link.url.trim().to_string();
+            if url.is_empty() {
+                continue;
+            }
+            if !valid_nav_href(&url) {
+                return Err("Navigation links must be anchors (#catalogue) or http(s) URLs.".into());
+            }
+            let mut label = link.label;
+            clean(&mut label, 24);
+            if label.is_empty() {
+                label = "Lien".into();
+            }
+            nav_links.push(SocialLink { label, url });
+        }
+        self.nav_links = nav_links;
 
         if self.socials.len() > 6 {
             return Err("A theme supports at most 6 social links.".into());
@@ -392,6 +445,10 @@ fn valid_link(value: &str) -> bool {
     (value.starts_with("https://") || value.starts_with("http://")) && value.len() <= 300
 }
 
+fn valid_nav_href(value: &str) -> bool {
+    (value.starts_with('#') && value.len() <= 80) || valid_link(value)
+}
+
 fn clean(value: &mut String, max: usize) {
     let trimmed = value.trim();
     let filtered: String = trimmed
@@ -445,6 +502,23 @@ mod tests {
             url: "javascript:alert(1)".into(),
         }];
         assert!(bad.validate().is_err());
+
+        let mut bad = Theme::default();
+        bad.nav_links = vec![SocialLink {
+            label: "Admin".into(),
+            url: "//evil.test".into(),
+        }];
+        assert!(bad.validate().is_err());
+
+        let mut good = Theme::default();
+        good.logo_url = "https://cdn.example.com/logo.png".into();
+        good.hero_image_url = "https://cdn.example.com/hero.webp".into();
+        good.hero_cta_url = "#catalogue".into();
+        good.nav_links = vec![SocialLink {
+            label: "Catalogue".into(),
+            url: "#catalogue".into(),
+        }];
+        assert!(good.validate().is_ok());
     }
 
     #[test]

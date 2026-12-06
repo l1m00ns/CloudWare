@@ -25,7 +25,12 @@ impl RateLimiter {
     pub fn check(&self, key: &str, limit: u32, window_secs: u64) -> bool {
         let now = std::time::Instant::now();
         let window = std::time::Duration::from_secs(window_secs);
-        let mut map = self.inner.lock().expect("rate limiter poisoned");
+        // Rate limiting is advisory. Recover from a poisoned mutex instead of
+        // panicking an API process, and keep enforcing the limit.
+        let mut map = self
+            .inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if map.len() > self.max_entries {
             map.retain(|_, (_, started)| now.duration_since(*started) < window);
             if map.len() > self.max_entries {

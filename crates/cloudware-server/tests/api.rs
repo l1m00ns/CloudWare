@@ -1142,3 +1142,71 @@ async fn zero_ip_retention_mode_never_persists_an_ip_fingerprint() {
     .unwrap();
     assert_eq!(stored, 0, "zero-retention mode must not store IP fingerprints");
 }
+
+#[tokio::test]
+async fn console_is_served_from_the_embedded_bundle_with_spa_fallback() {
+    let router = app(new_state().await);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/app/launch")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("text/html")),
+        "the fallback must return the SPA shell"
+    );
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let html = String::from_utf8_lossy(&bytes).to_lowercase();
+    assert!(html.contains("<!doctype html"), "unexpected console body");
+}
+
+#[tokio::test]
+async fn launch_audit_reports_blocking_checks_and_requires_auth() {
+    let state = new_state().await;
+    let router = app(state);
+    let unauthenticated = request(
+        &router,
+        Method::GET,
+        "/api/v1/stores/missing/launch-audit",
+        None,
+        None,
+        None,
+        &[],
+    )
+    .await;
+    assert!(matches!(
+        unauthenticated.status,
+        StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND
+    ));
+
+    let env = setup(&router).await;
+    let audit = request(
+        &env.router,
+        Method::GET,
+        &format!("/api/v1/stores/{}/launch-audit", env.store_id),
+        None,
+        Some((&env.cookie, &env.csrf)),
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(audit.status, StatusCode::OK, "{}", audit.body);
+    assert_eq!(audit.body["ready"], false);
+    assert_eq!(audit.body["checks"].as_array().unwrap().len(), 8);
+    assert_eq!(audit.body["summary"]["active_products"], 0);
+    assert!(audit.body["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|check| check["id"] == "catalog" && check["status"] == "fail"));
+}

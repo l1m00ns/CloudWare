@@ -41,6 +41,17 @@ pub fn routes() -> Router<AppState> {
             delete(remove_blacklist),
         )
         .route("/stores/{store_id}/audit", get(audit_logs))
+        .route("/stores/{store_id}/launch-audit", get(launch_audit))
+}
+
+async fn launch_audit(
+    State(state): State<AppState>,
+    Auth(auth): Auth,
+    Path(store_id): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    authorize_store(&state, &auth, &store_id, "store:read").await?;
+    let audit = crate::services::readiness::evaluate(&state, &store_id).await?;
+    Ok(Json(audit))
 }
 
 async fn list_stores(State(state): State<AppState>, Auth(auth): Auth) -> Result<Json<Value>, AppError> {

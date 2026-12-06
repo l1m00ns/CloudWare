@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CloudWare API
-  version: 0.1.2
+  version: 0.1.3
   description: |
     API REST, API publique et serveur MCP de CloudWare : commerce numérique,
     licensing logiciel et automatisation auto-hébergée.
@@ -344,6 +344,47 @@ paths:
                   logs:
                     type: array
                     items: { $ref: "#/components/schemas/AuditLog" }
+
+  /api/v1/stores/{store_id}/launch-audit:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+    get:
+      tags: [Stores]
+      operationId: launchAudit
+      summary: Audit de lancement
+      description: Contrôles déterministes et en lecture seule de la readiness de la boutique.
+      security:
+        - sessionCookie: []
+        - bearerApiKey: []
+      responses:
+        "200":
+          description: Score, contrôles obligatoires, recommandations et résumé
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ready: { type: boolean }
+                  score: { type: integer, minimum: 0, maximum: 100 }
+                  grade: { type: string, enum: [A, B, C, D] }
+                  headline: { type: string }
+                  goals_remaining: { type: integer }
+                  checks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        label: { type: string }
+                        status: { type: string, enum: [pass, warn, fail] }
+                        detail: { type: string }
+                        action: { type: string }
+                        action_label: { type: string }
+                        required: { type: boolean }
+                  summary:
+                    type: object
+                    additionalProperties: true
+                  generated_at: { type: string }
 
   /api/v1/stores/{store_id}/files:
     parameters:

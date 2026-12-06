@@ -323,7 +323,7 @@ export function Import() {
   return (
     <div className="animate-fade">
       <PageHeader
-        eyebrow="0.1.2 · Catalogue"
+        eyebrow="0.1.3 · Catalogue"
         title="Importez votre boutique en quelques secondes."
         description="SellAuth, Sellix, JSON ou CSV : un seul aperçu, une seule validation, des brouillons prêts à configurer."
         actions={

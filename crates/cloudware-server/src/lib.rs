@@ -8,13 +8,13 @@ use axum::{Json, Router};
 use serde_json::json;
 use tower_http::compression::CompressionLayer;
 use tower_http::cors::{AllowOrigin, CorsLayer};
-use tower_http::services::{ServeDir, ServeFile};
 use tower_http::trace::TraceLayer;
 
 pub mod auth;
 pub mod config;
 pub mod crypto;
 pub mod db;
+pub mod embedded;
 pub mod error;
 pub mod models;
 pub mod net;
@@ -60,23 +60,18 @@ pub fn app(state: AppState) -> Router {
         .layer(cors)
         .with_state(state.clone());
 
-    // Serve the built SPA when present; APIs and MCP are matched first. Router
-    // layers do not wrap a fallback service in axum, so security headers are
-    // applied to the static service explicitly as well.
-    let dist = std::path::Path::new("web/dist");
-    if dist.join("index.html").exists() {
-        let serve = ServeDir::new(dist).fallback(ServeFile::new(dist.join("index.html")));
-        let serve = tower::ServiceBuilder::new()
-            .layer(axum::middleware::from_fn(security_headers))
-            .service(serve);
-        app.fallback_service(serve)
-    } else {
-        app.fallback(spa_missing)
-    }
+    // The Vite bundle is embedded at compile time. APIs and MCP are matched
+    // before this fallback; every other path gets the SPA shell so client-side
+    // routes work from a single binary.
+    app.fallback(embedded::spa)
 }
 
 fn build_cors(origins: &[String]) -> CorsLayer {
-    let allow = if origins.iter().any(|o| o == "*") {
+    // Browsers reject `Access-Control-Allow-Origin: *` together with
+    // credentials. A wildcard therefore gets a credential-less CORS policy;
+    // cookie sessions require an explicit origin allowlist.
+    let wildcard = origins.iter().any(|o| o == "*");
+    let allow = if wildcard {
         AllowOrigin::any()
     } else {
         let parsed: Vec<HeaderValue> = origins
@@ -87,7 +82,7 @@ fn build_cors(origins: &[String]) -> CorsLayer {
     };
     CorsLayer::new()
         .allow_origin(allow)
-        .allow_credentials(true)
+        .allow_credentials(!wildcard)
         .allow_methods([
             Method::GET,
             Method::POST,
@@ -169,7 +164,7 @@ async fn security_headers(
         headers.insert(
             header::HeaderName::from_static("content-security-policy"),
             HeaderValue::from_static(
-                "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com; connect-src 'self' https://challenges.cloudflare.com https://hcaptcha.com; frame-src 'self' https://challenges.cloudflare.com https://newassets.hcaptcha.com; frame-ancestors *; base-uri 'self'; form-action 'self'",
+                "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com; connect-src 'self' https://challenges.cloudflare.com https://hcaptcha.com; frame-src 'self' https://challenges.cloudflare.com https://newassets.hcaptcha.com; frame-ancestors *; base-uri 'self'; form-action 'self'; object-src 'none'",
             ),
         );
     } else {
@@ -179,9 +174,11 @@ async fn security_headers(
         );
         headers.insert(
             header::HeaderName::from_static("content-security-policy"),
-            HeaderValue::from_static(
-                "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com; connect-src 'self' http://localhost:5173 ws://localhost:5173 https://challenges.cloudflare.com https://hcaptcha.com; frame-src 'self' https://challenges.cloudflare.com https://newassets.hcaptcha.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
-            ),
+            HeaderValue::from_static(if cfg!(debug_assertions) {
+                "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com; connect-src 'self' http://localhost:5173 ws://localhost:5173 https://challenges.cloudflare.com https://hcaptcha.com; frame-src 'self' https://challenges.cloudflare.com https://newassets.hcaptcha.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+            } else {
+                "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' https://challenges.cloudflare.com https://js.hcaptcha.com; connect-src 'self' https://challenges.cloudflare.com https://hcaptcha.com; frame-src 'self' https://challenges.cloudflare.com https://newassets.hcaptcha.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests"
+            }),
         );
     }
     response
@@ -261,21 +258,6 @@ async fn api_not_found() -> Response {
     (
         StatusCode::NOT_FOUND,
         Json(json!({"error": {"code": "not_found", "message": "API route not found."}})),
-    )
-        .into_response()
-}
-
-async fn spa_missing() -> Response {
-    (
-        StatusCode::OK,
-        [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-        r#"<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>CloudWare</title>
-        <style>body{background:#06080f;color:#dbeafe;font-family:ui-sans-serif,system-ui;display:grid;place-items:center;height:100vh;margin:0}
-        code{background:#111827;padding:.2rem .45rem;border-radius:.35rem}a{color:#22d3ee}</style></head>
-        <body><main style="max-width:640px;padding:2rem"><h1>CloudWare API is running.</h1>
-        <p>The web console has not been built yet. Run <code>cd web &amp;&amp; npm install &amp;&amp; npm run build</code>,
-        or use the Vite dev server on <a href="http://localhost:5173">localhost:5173</a>.</p>
-        <p>Health: <a href="/healthz">/healthz</a> · API: <code>/api/v1</code> · MCP: <code>/mcp</code></p></main></body></html>"#,
     )
         .into_response()
 }

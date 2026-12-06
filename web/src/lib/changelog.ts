@@ -11,11 +11,40 @@ export interface ReleaseGroup {
   features: ReleaseFeature[];
 }
 
-export const RELEASE_VERSION = "0.1.2";
-export const RELEASE_NAME = "Studio";
+export const RELEASE_VERSION = "0.1.3";
+export const RELEASE_NAME = "Launch";
 export const RELEASE_DATE = "6 décembre 2026";
 
 export const RELEASE_GROUPS: ReleaseGroup[] = [
+  {
+    id: "launch",
+    title: "SPA embarquée & Launch Center",
+    blurb: "Un binaire autonome, un audit de lancement partagé avec les agents et une landing reconstruite.",
+    features: [
+      { title: "Console embarquée dans le binaire", detail: "rust-embed compile le bundle Vite dans l'exécutable : API, MCP, console et storefronts dans un seul fichier.", tag: "new" },
+      { title: "Fallback SPA serveur", detail: "Chaque route React est servie par le binaire sans configuration de serveur statique externe.", tag: "new" },
+      { title: "Cache des assets fingerprintés", detail: "Les chunks Vite sont servis un an en immutable, l'index reste en no-cache.", tag: "improved" },
+      { title: "Build reproductible sans web/dist", detail: "Un placeholder signale clairement une compilation sans frontend au lieu d'une page blanche.", tag: "fixed" },
+      { title: "Launch Center", detail: "Un score de readiness pondéré, des blocages explicites et la prochaine meilleure action.", tag: "new" },
+      { title: "Audit catalogue & livraison", detail: "Détecte produits sans prix, variantes sans source de livraison et stock de clés épuisé.", tag: "new" },
+      { title: "Audit paiements & confiance", detail: "Vérifie encaissement, SMTP, adresse de support, domaine, thème et captcha.", tag: "new" },
+      { title: "Rapport partageable", detail: "Copie texte ou export JSON du diagnostic, sans aucune donnée secrète.", tag: "new" },
+      { title: "cloudware_launch_audit", detail: "Le même audit est exposé aux agents MCP en lecture seule, avec le scope store:read.", tag: "agent" },
+      { title: "cloudware_get_store", detail: "Les agents lisent l'identité, les moyens de paiement disponibles et les flags de configuration sans secret.", tag: "agent" },
+      { title: "Logo personnalisable", detail: "Le thème accepte une URL de logo validée, utilisée par le header et le hero du storefront.", tag: "new" },
+      { title: "Image de hero", detail: "Une image de fond HTTPS avec voile de lisibilité, sans casser le contraste du titre.", tag: "new" },
+      { title: "CTA personnalisé", detail: "Libellé et cible configurables : ancre interne ou URL externe validée.", tag: "new" },
+      { title: "Navigation sur mesure", detail: "Jusqu'à cinq liens de navigation validés, avec fallback automatique vers Catalogue et Support.", tag: "new" },
+      { title: "Tri éditorial activable", detail: "Les produits featured peuvent être mis en avant ou laisser l'ordre du catalogue intact.", tag: "improved" },
+      { title: "CSP de production durcie", detail: "Plus aucun localhost dans la politique release, object-src bloqué et upgrade-insecure-requests.", tag: "security" },
+      { title: "CORS wildcard sécurisé", detail: "Le wildcard ne peut plus être combiné avec des credentials ; les cookies exigent une allowlist explicite.", tag: "security" },
+      { title: "Rate limiter résilient", detail: "Un mutex empoisonné ne fait plus tomber le processus : le limiteur récupère et continue.", tag: "security" },
+      { title: "CI & release multi-plateformes", detail: "GitHub Actions compile Linux, macOS et Windows, construit le frontend avant l'embed et publie les binaires.", tag: "new" },
+      { title: "Landing reconstruite", detail: "Hero, preuves, bento, Launch Center, thème interactif, comparatif, MCP, sécurité, FAQ et footer.", tag: "new" },
+      { title: "MCP à 25 outils", detail: "Deux nouveaux outils et des prompts enrichis pour le lancement et la lecture de la boutique.", tag: "agent" },
+      { title: "Command palette Radix", detail: "Focus trap, accessibilité et état global Zustand pour la palette ⌘K.", tag: "improved" },
+    ],
+  },
   {
     id: "console",
     title: "Console & expérience",

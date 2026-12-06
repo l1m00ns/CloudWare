@@ -66,11 +66,11 @@ cd ..
 cargo build --release -p cloudware-server
 ```
 
-Copier sur le serveur :
+Le bundle `web/dist` est embarqué par `rust-embed` au moment de la compilation.
+Copier uniquement le binaire sur le serveur :
 
 ```text
 cloudware
-web/dist/
 data/          (vide au premier démarrage)
 .env
 ```
@@ -270,7 +270,7 @@ sauvegarde correspondant à la version précédente.
 | Stripe indisponible | Clé absente/invalide ou webhook non configuré. | Vérifier console et dashboard Stripe. |
 | Webhook échoue | Signature, URL, timeout, 5xx. | Consulter le journal, tester l'endpoint. |
 | Secrets illisibles | `master.key` perdu ou changé. | Restaurer la clé sauvegardée ; sinon irrécupérable. |
-| UI non servie | `web/dist` absent. | `cd web && npm run build`, redémarrer. |
+| UI en placeholder | Le binaire a été compilé sans `web/dist`. | `cd web && npm run build`, puis recompiler le serveur. |
 | Conteneur unhealthy | Port, bind ou base inaccessible. | `docker compose logs`, vérifier `CW_BIND` et permissions `data/`. |
 
 ## 11. Montée en charge

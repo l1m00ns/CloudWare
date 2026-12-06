@@ -17,7 +17,7 @@ use crate::db;
 use crate::error::AppError;
 use crate::models::{Order, Product, Store};
 use crate::routes::orders::{delivery_value, public_order_fields};
-use crate::services::{analytics, fulfillment, importer, licensing, webhooks};
+use crate::services::{analytics, fulfillment, importer, licensing, readiness, webhooks};
 use crate::state::AppState;
 use crate::theme::{self, Theme};
 use crate::util::{normalize_email, valid_email, valid_http_url};
@@ -167,7 +167,7 @@ async fn handle_one(
                 .unwrap_or("the whole storefront");
             let prompt = match name {
                 "store_launch_audit" => format!(
-                    "Audit this CloudWare store before launch. Focus: {focus}.\n\n1. Call cloudware_store_overview and summarize revenue readiness, orders, customers and licenses.\n2. Call cloudware_list_products and flag drafts, zero-price variants and missing delivery configuration.\n3. Call cloudware_get_theme and review contrast, typography and announcement copy.\n4. List the five highest-impact fixes, then apply only the safe ones you were asked to apply."
+                    "Audit this CloudWare store before launch. Focus: {focus}.\n\n1. Call cloudware_launch_audit and use its required checks and score as the baseline.\n2. Call cloudware_store_overview and summarize orders, customers and licenses.\n3. Call cloudware_list_products and cloudware_get_theme to verify catalog and branding details.\n4. List the five highest-impact fixes, then apply only the safe ones you were asked to apply."
                 ),
                 "catalog_import_brief" => format!(
                     "Prepare a catalog import for {focus}. Use cloudware_preview_import with provider `json` and a normalized products payload first. Report product count, price range, unlimited stock and warnings. Do not apply until the preview is clean, then call cloudware_apply_import with conflict_policy `skip`."
@@ -427,6 +427,22 @@ fn tool_definitions() -> Vec<Value> {
             "cloudware_get_theme",
             "Get store theme",
             "Read the storefront theme tokens, custom CSS and the preset catalog.",
+            "store:read",
+            json!({}),
+            true,
+        ),
+        tool(
+            "cloudware_get_store",
+            "Get store",
+            "Read non-secret store settings: identity, support, payment availability, readiness flags and public storefront URL.",
+            "store:read",
+            json!({}),
+            true,
+        ),
+        tool(
+            "cloudware_launch_audit",
+            "Launch audit",
+            "Score launch readiness across catalog, delivery, payments, email, branding, domain and checkout protection. Read-only.",
             "store:read",
             json!({}),
             true,
@@ -1163,6 +1179,37 @@ async fn call_tool(
                 "presets": theme::preset_catalog(),
             }))
         }
+        "cloudware_get_store" => {
+            let store = store(state, auth, store_id, "store:read").await?;
+            Ok(json!({
+                "store": {
+                    "id": store.id,
+                    "name": store.name,
+                    "slug": store.slug,
+                    "description": store.description,
+                    "currency": store.currency,
+                    "status": store.status,
+                    "support_email": store.support_email,
+                    "logo_url": store.logo_url,
+                    "brand_color": store.brand_color,
+                    "storefront_path": format!("/s/{}", store.slug),
+                    "theme_preset": store.theme_preset,
+                    "payments": {
+                        "stripe": store.stripe_configured(),
+                        "paypal": store.paypal_configured(),
+                        "mollie": store.mollie_configured(),
+                        "coinbase": store.coinbase_configured(),
+                        "manual": store.manual_instructions.as_deref().is_some_and(|v| !v.trim().is_empty())
+                    },
+                    "email_configured": store.smtp_configured(),
+                    "captcha_configured": store.captcha_configured(),
+                }
+            }))
+        }
+        "cloudware_launch_audit" => {
+            store(state, auth, store_id, "store:read").await?;
+            readiness::evaluate(state, store_id).await
+        }
         "cloudware_update_theme" => {
             let store = store(state, auth, store_id, "store:write").await?;
             let raw = args
@@ -1457,7 +1504,8 @@ Call `initialize`, then `tools/list`, then `tools/call` with
 `{"name": "...", "arguments": {...}}`. Responses include both text content and
 `structuredContent`.
 
-## 0.1.2 workflow
+## 0.1.3 workflow
+- `cloudware_get_store` / `cloudware_launch_audit` — read non-secret settings and score launch readiness.
 - `cloudware_get_theme` / `cloudware_update_theme` — read or replace the storefront theme.
 - `cloudware_preview_import` — normalize SellAuth, Sellix or JSON/CSV without writing.
 - `cloudware_apply_import` — create draft products, idempotent by external id.

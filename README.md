@@ -13,11 +13,11 @@ console et serveur MCP — dans un seul binaire Rust.
 [![License](https://img.shields.io/badge/license-AGPL--3.0--only-a3e635)](LICENSE)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-yes-22d3ee)](#démarrage-rapide)
 
-> **Statut :** v0.1.2 « Studio ». Theme Studio, imports SellAuth/Sellix/JSON/CSV,
-> MCP enrichi et console repensée. Le socle commerce, licensing, API et MCP est
-> fonctionnel et testé. Les limites assumées sont listées dans
-> [`Contexte/SPECS.md`](Contexte/SPECS.md#22-roadmap-explicite) et le détail des
-> 100+ nouveautés dans [`CHANGELOG.md`](CHANGELOG.md).
+> **Statut :** v0.1.3 « Launch ». Console React embarquée dans le binaire, Launch
+> Center, MCP à 25 outils et personnalisation complète du storefront. Le socle
+> commerce, licensing, API et MCP est fonctionnel et testé. Les limites assumées
+> sont listées dans [`Contexte/SPECS.md`](Contexte/SPECS.md#22-roadmap-explicite)
+> et le détail des nouveautés dans [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Pourquoi CloudWare
 
@@ -35,7 +35,7 @@ console et serveur MCP — dans un seul binaire Rust.
 ### Commerce
 
 - Boutiques multiples (10 max), storefront public, personnalisable, support.
-- Theme Studio : huit presets, couleurs, typographies, hero, annonce, SEO, réseaux sociaux, CSS sanitizé et aperçu live.
+- Theme Studio : huit presets, couleurs, typographies, logo, image de hero, CTA, navigation, annonce, SEO, réseaux sociaux, CSS sanitizé et aperçu live.
 - Produits, variantes, stocks, brouillons, archivage, images et produits à la une.
 - Import SellAuth, Sellix, JSON et CSV : aperçu, normalisation, politique de conflit, jobs idempotents et brouillons.
 - Cinq modes de livraison : clés en stock, licence générée, fichier protégé,
@@ -71,8 +71,10 @@ console et serveur MCP — dans un seul binaire Rust.
 
 - API REST complète, clés scopées et hashées, révocation immédiate.
 - Webhooks HMAC-SHA256, anti-replay, retries, journal de livraison.
-- 23 outils MCP, prompts et ressources pour Claude, Cursor ou tout client JSON-RPC 2.0.
-- Palette de commandes ⌘K et console 0.1.2 avec changelog intégré.
+- 25 outils MCP, prompts et ressources pour Claude, Cursor ou tout client JSON-RPC 2.0.
+- Launch Center : audit de readiness, score, blocages et prochaine action, partagé avec le MCP.
+- Console React embarquée dans le binaire : API, MCP, panel et storefronts dans un seul exécutable.
+- Palette de commandes ⌘K et console 0.1.3 avec changelog intégré.
 - Analytics sans cookie : revenus, conversion, top produits, licences actives.
 - Journal d'audit des actions sensibles.
 - Console React 19 responsive, dashboard commerce et storefront public.
@@ -148,8 +150,8 @@ du modèle de menace et de la checklist est dans [`docs/SECURITY.md`](docs/SECUR
 ### Docker (recommandé)
 
 ```bash
-git clone https://github.com/cloudware-dev/cloudware.git
-cd cloudware
+git clone https://github.com/l1m00ns/CloudWare.git
+cd CloudWare
 
 # Facultatif mais recommandé : fournir la clé maîtresse
 cp .env.example .env
@@ -161,25 +163,26 @@ docker compose up -d --build
 Ouvrir <http://localhost:8080> et suivre l'assistant d'initialisation. Le premier
 compte devient propriétaire de l'instance.
 
-### Binaire + frontend
+### Binaire autonome
 
-Prérequis : Rust 1.89+, Node.js 22+, une toolchain C (GCC ou MSVC).
+Prérequis pour compiler : Rust 1.89+, Node.js 22+, une toolchain C (GCC ou MSVC).
 
 ```bash
-# Frontend
+# 1. Construire le frontend une fois : il sera embarqué dans le binaire.
 cd web
-npm install
+npm ci
 npm run build
 cd ..
 
-# Serveur
+# 2. Compiler le serveur avec le bundle embarqué.
 cp .env.example .env
 cargo build --release -p cloudware-server
 ./target/release/cloudware
 ```
 
-Le serveur détecte `web/dist` et sert la SPA. Sans build frontend, `/` affiche une
-page d'information avec les liens API.
+`web/dist` n'est **pas nécessaire à l'exécution** : `rust-embed` l'a compilé dans
+le binaire. Vous pouvez copier uniquement `cloudware` sur le serveur. Sans build
+frontend, un placeholder explicite est embarqué avec les liens API et santé.
 
 ### Développement
 
@@ -244,7 +247,7 @@ Toutes les variables sont documentées dans [`.env.example`](.env.example).
 cloudware/
 ├── crates/
 │   ├── cloudware-core/     certificats et signatures Ed25519
-│   ├── cloudware-server/   Axum, SQLite, services, API, MCP, SPA
+│   ├── cloudware-server/   Axum, SQLite, services, API, MCP, SPA embarquée
 │   └── cloudware-sdk/      client Rust d'activation/heartbeat
 ├── web/                    React 19 + Vite 7 + Tailwind 4
 ├── Contexte/               vision, décisions, specs, instructions agents
